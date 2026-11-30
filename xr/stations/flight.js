@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
 import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
-import { quality } from '../settings.js';
+import { quality, settings } from '../settings.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SkyGame, AIRCRAFT, EXTRA_REGIONS, extraHeight, CITY, COURSES, MODES } from './flightgame.js';
+import { SkyGame, AIRCRAFT, EXTRA_REGIONS, extraHeight, CITY, COURSES, MODES, buildBridge, CAMPAIGN, campaignStars } from './flightgame.js';
 
 const FT = 0.3048;
 const $ = id => document.getElementById(id);
@@ -170,6 +170,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.houses = new THREE.InstancedMesh(houseGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), 900);
     this.roofs = new THREE.InstancedMesh(roofGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), 900);
     root.add(this.houses, this.roofs);
+    this.bridge = buildBridge(); this.bridge.visible = false; root.add(this.bridge);
     // city towers (Harbor City / City Lights): glass and concrete with a window grid that lights up at night
     const towerGeo = new THREE.BoxGeometry(1, 1, 1); towerGeo.translate(0, 0.5, 0);
     const towerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.55 });
@@ -289,6 +290,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.game = new SkyGame(this, lab, root);
     let ac = 'trainer'; try { ac = localStorage.getItem('ff-sky-aircraft') || 'trainer'; } catch { /* ignore */ }
     this.aircraft = AIRCRAFT[ac] ? ac : 'trainer';
+    try { if (localStorage.getItem('ff-sky-open') === 'campaign') { this.campaignOpen = true; localStorage.removeItem('ff-sky-open'); } } catch { /* ignore */ }
 
     // engine audio (created on first user gesture)
     this.audio = null;
@@ -346,7 +348,9 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     box(cp, [1.1, 0.03, 1.5], [0, -0.36, -0.45], new THREE.MeshStandardMaterial({ color: 0x2a2d2f, roughness: 1 })); // floor
     box(cp, [1.06, 0.3, 0.04], [0, -0.2, -1.05], trim); // lower panel
     // instrument panel face with live gauges
-    this.panelCanvas = canvasTexture(1536, 512, null, { anisotropy: 8 });
+    // HD instruments: drawn at twice the resolution on High and Ultra quality
+    this.panelScale = ['high', 'ultra'].includes(settings.quality) ? 2 : 1;
+    this.panelCanvas = canvasTexture(1536 * this.panelScale, 512 * this.panelScale, null, { anisotropy: 16 });
     const face = mesh(new THREE.PlaneGeometry(1.04, 0.347), new THREE.MeshStandardMaterial({ map: this.panelCanvas.texture, roughness: 0.55, metalness: 0.1, emissive: 0xffffff, emissiveMap: this.panelCanvas.texture, emissiveIntensity: 0.12 }), cp, { cast: false });
     face.position.set(0, 0.24, -1.035);
     box(cp, [1.08, 0.37, 0.06], [0, 0.24, -1.07], trim);
@@ -419,16 +423,36 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 
   drawPanel() {
     const c = this.panelCanvas.ctx, s = this.state;
-    const W = 1536, H = 512;
-    c.fillStyle = '#25292c'; c.fillRect(0, 0, W, H);
-    // subtle panel texture
-    c.fillStyle = 'rgba(255,255,255,.025)'; for (let i = 0; i < 40; i++) c.fillRect((i * 97) % W, (i * 53) % H, 60, 1);
+    const W = 1536, H = 512, k = this.panelScale || 1;
+    c.setTransform(k, 0, 0, k, 0, 0);
+    // crinkle-finish panel paint, prepared once
+    if (!this.panelBg) {
+      const bg = document.createElement('canvas'); bg.width = W * k; bg.height = H * k;
+      const b = bg.getContext('2d'); b.scale(k, k);
+      const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2c3134'); g.addColorStop(1, '#1f2326');
+      b.fillStyle = g; b.fillRect(0, 0, W, H);
+      for (let i = 0; i < 9000; i++) { const v = Math.random(); b.fillStyle = v > 0.5 ? `rgba(255,255,255,${0.018 + v * 0.02})` : `rgba(0,0,0,${0.05 + v * 0.06})`; b.fillRect(Math.random() * W, Math.random() * H, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+      const vg = b.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.6); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
+      b.fillStyle = vg; b.fillRect(0, 0, W, H);
+      this.panelBg = bg;
+    }
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.panelBg, 0, 0); c.restore();
     const R = 92;
     const bezel = (x, y) => {
-      c.fillStyle = '#0f1214'; c.beginPath(); c.arc(x, y, R + 12, 0, 7); c.fill();
-      c.fillStyle = '#121619'; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill();
-      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { c.fillStyle = '#3a4045'; c.beginPath(); c.arc(x + dx * (R + 4), y + dy * (R + 4), 5, 0, 7); c.fill(); }
+      // machined bezel with a metallic sheen, a recessed dial and four mounting screws
+      const g = c.createLinearGradient(x - R, y - R, x + R, y + R); g.addColorStop(0, '#4a5156'); g.addColorStop(0.5, '#15191c'); g.addColorStop(1, '#3a4045');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, R + 12, 0, 7); c.fill();
+      c.fillStyle = '#0b0d0f'; c.beginPath(); c.arc(x, y, R + 3, 0, 7); c.fill();
+      const d = c.createRadialGradient(x, y - R * 0.3, R * 0.1, x, y, R); d.addColorStop(0, '#1a1f23'); d.addColorStop(1, '#0e1114');
+      c.fillStyle = d; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill();
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const sx = x + dx * (R + 4), sy = y + dy * (R + 4);
+        const sg = c.createRadialGradient(sx - 1.5, sy - 1.5, 0.5, sx, sy, 5.5); sg.addColorStop(0, '#9aa2a8'); sg.addColorStop(1, '#2c3135');
+        c.fillStyle = sg; c.beginPath(); c.arc(sx, sy, 5.5, 0, 7); c.fill();
+        c.strokeStyle = '#1a1d20'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(sx - 3.5, sy); c.lineTo(sx + 3.5, sy); c.stroke();
+      }
     };
+    const glassAt = [];
     const ticks = (x, y, a0, a1, n, major, labels, r0 = R - 4) => {
       for (let i = 0; i <= n; i++) {
         const a = a0 + (a1 - a0) * i / n, maj = i % major === 0;
@@ -442,7 +466,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const cols = [150, 390, 630], rows = [128, 382];
     // 1 airspeed
     let [x, y] = [cols[0], rows[0]];
-    bezel(x, y);
+    bezel(x, y); glassAt.push([x, y]);
     const asA = v => -2.6 + THREE.MathUtils.clamp(v, 0, 180) / 180 * 5.2;
     c.lineWidth = 9;
     for (const [v0, v1, col] of [[48, 85, '#2f9b4d'], [85, 128, '#2f9b4d'], [128, 160, '#e3c13a']]) { c.strokeStyle = col; c.beginPath(); c.arc(x, y, R - 8, asA(v0) - Math.PI / 2, asA(v1) - Math.PI / 2); c.stroke(); }
@@ -452,7 +476,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     needle(x, y, asA(s.speed), 74);
     // 2 attitude
     [x, y] = [cols[1], rows[0]];
-    bezel(x, y);
+    bezel(x, y); glassAt.push([x, y]);
     c.save(); c.beginPath(); c.arc(x, y, R - 2, 0, 7); c.clip();
     c.translate(x, y); c.rotate(-s.bank * Math.PI / 180);
     const py = s.pitch * 3.2;
@@ -468,7 +492,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     c.fillStyle = '#f0a020'; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill();
     // 3 altimeter
     [x, y] = [cols[2], rows[0]];
-    bezel(x, y);
+    bezel(x, y); glassAt.push([x, y]);
     ticks(x, y, 0, Math.PI * 2 - 0.0001, 50, 5, t => (Math.round(t * 10) % 10));
     c.fillStyle = '#0a0c0d'; c.fillRect(x + 22, y - 9, 46, 18); c.fillStyle = '#e9e8de'; c.font = '600 13px ui-monospace,monospace'; c.textAlign = 'center'; c.fillText('29.92', x + 45, y + 5);
     label(x, y + 40, 'ALT · FT · GAME');
@@ -477,7 +501,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     needle(x, y, (altFt % 1000) / 1000 * Math.PI * 2, 78, 4);
     // 4 turn coordinator
     [x, y] = [cols[0], rows[1]];
-    bezel(x, y);
+    bezel(x, y); glassAt.push([x, y]);
     label(x, y - 46, 'TURN COORDINATOR'); label(x, y + 70, '2 MIN · GAME');
     for (const a of [-0.32, 0.32]) { c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.moveTo(x + Math.cos(a) * 70 * Math.sign(a), y + Math.abs(Math.sin(a)) * 70); c.lineTo(x + Math.cos(a) * 86 * Math.sign(a), y + Math.abs(Math.sin(a)) * 86); c.stroke(); }
     const rate = s.turnRate || 0;
@@ -486,7 +510,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     c.fillStyle = '#111'; c.strokeStyle = '#ddd'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y + 37, 9, 0, 7); c.fill(); c.stroke();
     // 5 heading indicator
     [x, y] = [cols[1], rows[1]];
-    bezel(x, y);
+    bezel(x, y); glassAt.push([x, y]);
     c.save(); c.translate(x, y); c.rotate(-s.heading * Math.PI / 180);
     for (let h = 0; h < 360; h += 5) { c.save(); c.rotate(h * Math.PI / 180); c.strokeStyle = '#eee'; c.lineWidth = h % 10 ? 1.5 : 2.5; c.beginPath(); c.moveTo(0, -R + 6); c.lineTo(0, -R + (h % 10 ? 14 : 20)); c.stroke(); if (h % 30 === 0) { c.fillStyle = '#eee'; c.font = '700 19px system-ui'; c.textAlign = 'center'; c.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[h] || String(h / 10), 0, -R + 40); } c.restore(); }
     c.restore();
@@ -494,7 +518,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     c.fillStyle = '#f0a020'; c.beginPath(); c.moveTo(x, y - R + 2); c.lineTo(x - 7, y - R - 10); c.lineTo(x + 7, y - R - 10); c.fill();
     // 6 VSI
     [x, y] = [cols[2], rows[1]];
-    bezel(x, y);
+    bezel(x, y); glassAt.push([x, y]);
     const vsA = v => -Math.PI / 2 + THREE.MathUtils.clamp(v / 2000, -1, 1) * 2.6;
     ticks(x, y, vsA(-2000), vsA(2000), 40, 5, t => Math.abs(Math.round((t - 0.5) * 40 / 10) * 10 / 10 * 1) || 0);
     label(x, y + 36, 'VERTICAL SPEED'); label(x, y + 52, '×100 FT/MIN');
@@ -505,7 +529,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     for (let i = 0; i < 4; i++) { c.fillStyle = '#16191b'; c.fillRect(832, 52 + i * 104, 306, 92); c.fillStyle = '#7fd6a8'; c.font = '600 26px ui-monospace,monospace'; c.textAlign = 'left'; c.fillText(['COM1 118.000', 'NAV1 110.50', 'XPDR 1200 ALT', 'GPS  — TRAINING —'][i], 846, 108 + i * 104); }
     // tach + fuel
     const tx = 1260, ty = 140;
-    bezel(tx, ty);
+    bezel(tx, ty); glassAt.push([tx, ty]);
     const rpm = 900 + s.throttle * 1800 + s.speed * 3;
     ticks(tx, ty, -2.3, 2.3, 35, 5, t => Math.round(t * 35));
     label(tx, ty + 40, 'RPM ×100'); needle(tx, ty, -2.3 + THREE.MathUtils.clamp(rpm / 3500, 0, 1) * 4.6, 74);
@@ -514,6 +538,15 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     c.fillStyle = '#7f8a8f'; c.font = '600 13px system-ui'; c.textAlign = 'center';
     c.fillText('FIRST FLIGHT · CONCEPTUAL TEACHING PANEL · GAME VALUES, NOT AIRCRAFT DATA', W / 2, H - 12);
     if (s.stall) { c.fillStyle = '#d23a2a'; c.fillRect(840, 8, 280, 26); c.fillStyle = '#fff'; c.font = '700 18px system-ui'; c.fillText('STALL WARNING', 980, 27); }
+    // instrument glass: a soft reflection across each dial
+    for (const [gx, gy] of glassAt) {
+      c.save(); c.beginPath(); c.arc(gx, gy, R, 0, 7); c.clip();
+      const gl = c.createLinearGradient(gx - R, gy - R, gx + R * 0.2, gy + R * 0.4);
+      gl.addColorStop(0, 'rgba(255,255,255,.16)'); gl.addColorStop(0.45, 'rgba(255,255,255,.04)'); gl.addColorStop(0.46, 'rgba(255,255,255,0)');
+      c.fillStyle = gl; c.fillRect(gx - R, gy - R, R * 2, R * 2);
+      c.restore();
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
     this.panelCanvas.texture.needsUpdate = true;
   }
 
@@ -529,6 +562,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 
   applyRegion(key) {
     const c = REGIONS[key];
+    if (this.bridge) this.bridge.visible = !!c.bridge;
     const pos = this.terrain.geometry.attributes.position, col = this.terrain.geometry.attributes.color;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), h = this.height(x, z, key);
@@ -580,11 +614,11 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     // villages near the valley floor
     const vr = rand(99);
     let hn = 0;
-    const towns = c.city ? CITY.map(([x, z]) => [x * 0.9 - 600, z + 900]) : key === 'islands' || key === 'volcano' ? [[400, -400], [-2600, -6800], [2900, -9500]] : [[1500, -5200], [-1400, -9000], [700, 900], [-900, -13500]];
+    const towns = c.city ? (c.cityBlocks || CITY).map(([x, z]) => [x * 0.9 - 600, z + 900]) : key === 'islands' || key === 'volcano' ? [[400, -400], [-2600, -6800], [2900, -9500]] : [[1500, -5200], [-1400, -9000], [700, 900], [-900, -13500]];
     // downtown towers for the city regions
     {
       const tr = rand(4242); let tn = 0;
-      if (c.city) for (const [cx, cz, rad, top] of CITY) {
+      if (c.city) for (const [cx, cz, rad, top] of (c.cityBlocks || CITY)) {
         for (let k = 0; k < 180 && tn < this.towers.count; k++) {
           const a = tr() * 6.28, rr = Math.sqrt(tr()) * rad;
           const x = Math.round((cx + Math.cos(a) * rr) / 38) * 38, z = Math.round((cz + Math.sin(a) * rr) / 38) * 38, h0 = this.height(x, z, key);
@@ -674,7 +708,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   setView(v) {
     this.view = v;
     const lab = this.lab;
-    if (v === 'cockpit') { lab.controls.setCockpit({ fov: 68, limits: [2.2, 1.0] }); this.cockpit.visible = this.game?.ac.model !== 'jet'; }
+    if (v === 'cockpit') { lab.controls.setCockpit({ fov: 68, limits: [2.2, 1.0] }); this.cockpit.visible = !this.game || this.game.ac.model === 'trainer'; }
     else { lab.controls.setCockpit({ fov: 55, limits: [3.1, 0.7] }); this.cockpit.visible = false; this.chasePos = null; }
   }
 
@@ -690,7 +724,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   resetFlight(keepRunning = false) {
     this.state = this.initialState();
     const A = this.game?.ac;
-    if (A && A.model === 'jet') { this.state.speed = A.stall + 60; this.state.y = 5000 * FT; this.state.throttle = 0.55; }
+    if (A && (A.model === 'jet' || A.stall > 90)) { this.state.speed = A.stall + 60; this.state.y = 5000 * FT; this.state.throttle = 0.55; }
     else if (A) this.state.speed = Math.max(this.state.speed, A.stall + 30);
     if (this.mission === 3) { this.state.heading = 92; }
     $('throttle').value = 62; $('throttleVal').textContent = '62%';
@@ -730,25 +764,44 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const common = [
       { label: `Aircraft: ${g.ac.name} ▸`, onClick: nextAc },
       { label: `Location: ${REGIONS[this.region].name} ▸`, onClick: nextRegion },
-      { label: this.view === 'cockpit' ? 'Outside view' : (g.ac.model === 'jet' ? 'Nose camera' : 'Cockpit view'), onClick: () => this.toggleView() },
+      { label: this.view === 'cockpit' ? 'Outside view' : (g.ac.model === 'trainer' ? 'Cockpit view' : 'Pilot view'), onClick: () => this.toggleView() },
       ...(g.ac.smoke ? [{ label: g.smokeOn ? 'Smoke off' : 'Smoke on', on: g.smokeOn, onClick: () => { g.smokeOn = !g.smokeOn; this.panel(); } }] : []),
       { label: this.sound ? 'Engine sound off' : 'Engine sound on', onClick: () => { this.sound = !this.sound; if (this.sound) { this.startAudio(); } if (this.audio) this.audio.gain.gain.setTargetAtTime(this.sound && this.running ? 0.05 : 0, this.audio.ctx.currentTime, 0.2); this.panel(); } },
       ...(xr ? [{ label: 'Recenter seat', onClick: () => (this.recenter = true) }] : []),
     ];
+    if (this.campaignOpen && !g.mode) {
+      const stars = campaignStars(), total = Object.values(stars).reduce((a, b) => a + b, 0);
+      const open = i => i === 0 || (stars[i - 1] || 0) > 0;
+      lab.ui.setPanel({
+        tag: `Sky Challenge · Campaign · ${total} of ${CAMPAIGN.length * 3} stars`,
+        title: 'Campaign',
+        html: `<p>Twelve missions across every location and aircraft type. Earn up to three stars on each: medals in races, stars collected in star hunts, and touchdown scores in landings. One star unlocks the next mission.</p>`,
+        vrText: 'Twelve missions across every location and aircraft. One star unlocks the next.',
+        buttons: [
+          ...CAMPAIGN.map((m, i) => ({ label: `${open(i) ? '' : '🔒 '}${i + 1}. ${m.title} ${'★'.repeat(stars[i] || 0)}${'☆'.repeat(3 - (stars[i] || 0))}`, primary: open(i) && !(stars[i] > 0) && (i === 0 || stars[i - 1] > 0), onClick: () => { if (!open(i)) { lab.ui.toast('Earn a star on the previous mission to unlock this one'); return; } this.campaignOpen = false; g.startCampaign(i); } })),
+          { label: '← Back', onClick: () => { this.campaignOpen = false; this.panel(); } },
+        ],
+        progress: { value: total, max: CAMPAIGN.length * 3, label: `${total} of ${CAMPAIGN.length * 3} campaign stars` },
+        foot: 'Fictional aircraft and places. A game built on simplified flight physics.',
+      });
+      return;
+    }
     if (g.mode) {
       const mode = MODES[g.mode], course = g.mode === 'race' ? COURSES[g.course] : null;
+      const cm = g.campaign != null ? CAMPAIGN[g.campaign] : null, cStars = cm ? campaignStars() : null;
       const brief = g.mode === 'race' ? course.brief + ' Fly through each glowing ring in order; the gold arrow points to the next one.'
         : g.mode === 'stars' ? 'Collect as many of the 24 gold stars as you can in three minutes. The arrow points to the nearest star.'
         : 'Land on runway 09: aim for the touchdown-zone markers, wings level, and a gentle descent (under 300 ft/min at touchdown scores best). Reduce power over the threshold.';
       lab.ui.setPanel({
-        tag: `Sky Challenge · ${REGIONS[this.region].name} · ${g.ac.name}`,
-        title: g.done ? (g.result || mode) : course ? `${mode}: ${course.name}` : mode,
-        html: `<p>${brief}</p><p class="src"><b>Your best (${g.ac.name}):</b> ${g.bestLine()}</p>`,
+        tag: `${cm ? `Campaign mission ${g.campaign + 1}` : 'Sky Challenge'} · ${REGIONS[this.region].name} · ${g.ac.name}`,
+        title: g.done ? (g.result || mode) : cm ? cm.title : course ? `${mode}: ${course.name}` : mode,
+        html: `${cm ? `<p><b>${cm.brief}</b></p>` : ''}<p>${brief}</p><p class="src"><b>Your best (${g.ac.name}):</b> ${g.bestLine()}</p>`,
         vrText: (g.done ? g.result + '. ' : '') + brief + ' Left stick flies, right stick sets power, A pauses.',
         buttons: [
           { label: g.done ? 'Retry' : (this.running ? 'Pause' : 'Resume'), primary: true, onClick: () => (g.done ? g.start(g.mode, g.course) : this.toggleRun()) },
           { label: 'Restart', onClick: () => g.start(g.mode, g.course) },
-          { label: 'Back to challenges', onClick: () => { g.stop(); this.running = false; this.resetFlight(false); } },
+          ...(cm && g.done && (cStars[g.campaign] || 0) > 0 && CAMPAIGN[g.campaign + 1] ? [{ label: `Next mission: ${CAMPAIGN[g.campaign + 1].title} ▸`, primary: true, onClick: () => g.startCampaign(g.campaign + 1) }] : []),
+          { label: cm ? 'Campaign missions' : 'Back to challenges', onClick: () => { const c = !!cm; g.stop(); this.running = false; this.resetFlight(false); if (c) { this.campaignOpen = true; this.panel(); } } },
           ...common,
         ],
         progress: { value: g.mode === 'race' ? g.next || 0 : g.mode === 'stars' ? 24 - g.stars.length : g.landed ? 1 : 0, max: g.mode === 'race' ? g.rings.length || 1 : g.mode === 'stars' ? 24 : 1, label: g.mode === 'race' ? `${g.next || 0} of ${g.rings.length} rings` : g.mode === 'stars' ? `${24 - g.stars.length} of 24 stars` : g.landed ? 'Touched down' : 'On approach' },
@@ -766,6 +819,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
         { label: this.running ? 'Pause flight' : 'Start flight', primary: true, onClick: () => this.toggleRun() },
         { label: 'Reset', onClick: () => this.resetFlight() },
         ...MISSIONS.map((x, i) => ({ label: `${i + 1}. ${x.title}${done.includes(i) ? ' ✓' : ''}`, on: i === this.mission, onClick: () => { this.mission = i; this.resetFlight(); } })),
+        { label: `🎖 Campaign (${Object.values(campaignStars()).reduce((a, b) => a + b, 0)}/${CAMPAIGN.length * 3}★)`, primary: true, onClick: () => { this.campaignOpen = true; this.panel(); } },
         ...Object.entries(COURSES).map(([k, c]) => ({ label: `🏁 Race: ${c.name}`, onClick: () => g.start('race', k) })),
         { label: '⭐ Star hunt', onClick: () => g.start('stars') },
         { label: '🛬 Landing challenge', onClick: () => g.start('landing') },
@@ -918,7 +972,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     s.z += -Math.sin(h) * v * dt;
     s.y += s.vs * FT / 60 * dt;
     // terrain awareness
-    const gear = A.model === 'jet' ? 4.2 * A.scale : 1.45;
+    const gear = this.game ? this.game.gearHeight() : 1.45;
     const ground = this.height(s.x, s.z) + gear;
     s.agl = s.y - Math.max(ground, REGIONS[this.region].water + gear);
     if (s.agl < 0) {
@@ -1056,7 +1110,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       lab.camera.position.copy(this.chasePos);
       lab.camera.lookAt(this.plane.position.x, this.plane.position.y + 1, this.plane.position.z);
     }
-    if (this.game?.ac.model === 'jet') this.cockpit.visible = false; // jets fly from a nose camera
+    if (this.game && this.game.ac.model !== 'trainer') this.cockpit.visible = false; // other aircraft fly from a pilot-eye camera
     this.game?.update(dt);
     // water + windsock + clouds
     this.waterNormal.offset.set(t * 0.004, t * 0.0025);

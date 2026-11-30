@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { noise2, rand } from '../util.js';
 import { buildAirliner } from '../models/airliner.js';
+import { buildCraft, CRAFT_SPECS } from '../models/craft.js';
 
 const FT = 0.3048;
 
@@ -17,6 +18,13 @@ export const AIRCRAFT = {
   aerobat: { name: 'Aerobatic', blurb: 'Light, fast and very responsive, with a smoke system for display flying.', model: 'trainer', livery: 'display', roll: 72, pitch: 16, base: 72, thr: 112, vmin: 48, vmax: 230, stall: 52, vsK: 1500, maxBank: 88, maxPitch: 38, ring: 0.85, chase: 13, smoke: true },
   bush: { name: 'Bush plane', blurb: 'Slow and steady with a huge climb rate: ideal for valleys and short strips.', model: 'trainer', livery: 'bush', roll: 24, pitch: 11, base: 44, thr: 62, vmin: 34, vmax: 130, stall: 37, vsK: 1150, maxBank: 45, maxPitch: 22, ring: 1, chase: 14 },
   bizjet: { name: 'Business jet', blurb: 'A fast twin-engine jet. Plan your turns early: it covers ground quickly.', model: 'jet', scale: 0.42, accent: '#2a2f38', accent2: '#b88b4a', title: 'SKYLINE', roll: 30, pitch: 7, base: 150, thr: 320, vmin: 115, vmax: 470, stall: 110, vsK: 3000, maxBank: 50, maxPitch: 20, ring: 1.7, chase: 34, eye: [0, 1.2, -7.6], contrail: true },
+  jumbo: { name: 'Jumbo 4-jet', blurb: 'The queen of long haul: four engines, an upper deck and a lot of momentum. Start turns early and fly gently.', model: 'craft', roll: 12, pitch: 4.5, base: 150, thr: 340, vmin: 130, vmax: 500, stall: 135, vsK: 2300, maxBank: 30, maxPitch: 15, ring: 2.5, chase: 105, eye: [0, 2.6, -30.6], contrail: true, trail: [20.5, -2.6, 9], heavy: true },
+  cargo: { name: 'Cargo hauler', blurb: 'A four-turboprop military-style transport. Rugged, steady and happy down low.', model: 'craft', roll: 18, pitch: 6, base: 110, thr: 210, vmin: 95, vmax: 330, stall: 98, vsK: 1900, maxBank: 40, maxPitch: 18, ring: 1.6, chase: 46, eye: [0, 1.3, -12.6], heavy: true },
+  fighter: { name: 'Strike fighter', blurb: 'Twin-engine carrier-style jet: huge roll rate, afterburners and blistering speed.', model: 'craft', roll: 160, pitch: 22, base: 200, thr: 450, vmin: 150, vmax: 650, stall: 140, vsK: 6000, maxBank: 88, maxPitch: 45, ring: 2.0, chase: 26, eye: [0, 0.95, -4.4], contrail: true, trail: [0.55, -0.05, 8.8], afterburner: true },
+  classic: { name: 'Classic airliner', blurb: 'A 1930s-style twin-radial taildragger airliner. Slow, honest and charming.', model: 'craft', roll: 20, pitch: 7, base: 95, thr: 130, vmin: 70, vmax: 220, stall: 72, vsK: 1100, maxBank: 40, maxPitch: 18, ring: 1.3, chase: 32, eye: [0, 0.78, -8.5] },
+  warbird: { name: 'Warbird', blurb: 'A 1940s single-engine fighter. Fast, agile and loud.', model: 'craft', roll: 85, pitch: 15, base: 140, thr: 240, vmin: 90, vmax: 360, stall: 92, vsK: 2800, maxBank: 85, maxPitch: 35, ring: 1.4, chase: 17, eye: [0, 0.88, -0.6], smoke: true, smokeAt: [0, -0.2, 5] },
+  biplane: { name: 'Stunt biplane', blurb: 'A tiny aerobatic biplane that rolls almost instantly. Smoke on!', model: 'craft', roll: 150, pitch: 20, base: 70, thr: 110, vmin: 50, vmax: 180, stall: 52, vsK: 2200, maxBank: 88, maxPitch: 40, ring: 0.8, chase: 10, eye: [0, 0.65, 0.25], smoke: true, smokeAt: [0, -0.1, 3] },
+  ultralight: { name: 'Ultralight', blurb: 'Low and slow with a pusher prop and a huge view. Perfect for sightseeing.', model: 'craft', roll: 30, pitch: 10, base: 30, thr: 32, vmin: 22, vmax: 65, stall: 24, vsK: 700, maxBank: 40, maxPitch: 20, ring: 0.8, chase: 9, eye: [0, 0.38, -0.75] },
   airliner: { name: 'Airliner', blurb: 'The First Flight twin-jet airliner. Smooth, heavy and stable: fly it like a pro.', model: 'jet', scale: 1, accent: '#0f3d5c', accent2: '#c9964f', title: 'FIRST FLIGHT', roll: 15, pitch: 5, base: 140, thr: 330, vmin: 125, vmax: 490, stall: 128, vsK: 2600, maxBank: 35, maxPitch: 16, ring: 2.1, chase: 70, eye: [0, 2.6, -17.6], contrail: true },
 };
 
@@ -26,6 +34,8 @@ export const EXTRA_REGIONS = {
   volcano: { fields: 0.2, name: 'Volcano Bay', env: 'pedestrian_overpass', az: 230, el: 48, turb: 2.6, ray: 1.5, exposure: 0.55, fog: ['#bfdbe4', 0.00003], grass: [0.72, 1.1, 0.6], rock: [0.62, 0.58, 0.58], sand: [0.92, 0.85, 0.66], snow: 99999, height: 600, water: 0, waterColor: 0x0f6d82, trees: 1.0, clouds: 0.45, cloudBase: 1500, sunColor: 0xfff4e2 },
   arctic: { fields: 0, name: 'Glacier Fjords', env: 'blouberg_sunrise', az: 160, el: 14, turb: 3, ray: 1.8, exposure: 0.62, fog: ['#c7d3dc', 0.00004], grass: [0.82, 0.92, 0.86], rock: [0.8, 0.84, 0.92], sand: [0.6, 0.6, 0.62], snow: 260, height: 2300, water: -18, waterColor: 0x23495a, trees: 0.18, clouds: 0.5, cloudBase: 1900, sunColor: 0xffead6 },
   metro: { fields: 0.1, name: 'Harbor City', env: 'venice_sunset', az: 245, el: 11, turb: 5, ray: 2.4, exposure: 0.6, fog: ['#b7a99c', 0.000045], grass: [0.85, 0.95, 0.72], rock: [0.9, 0.88, 0.86], sand: [0.78, 0.72, 0.6], snow: 99999, height: 380, water: 0, waterColor: 0x264f60, trees: 0.45, clouds: 0.3, cloudBase: 1800, sunColor: 0xffc88e, city: 1 },
+  himalaya: { fields: 0, name: 'Roof of the World', env: 'quarry_01', az: 150, el: 34, turb: 1.6, ray: 0.9, exposure: 0.58, fog: ['#b9c8d8', 0.000018], grass: [0.78, 0.86, 0.62], rock: [0.66, 0.64, 0.66], sand: [0.7, 0.66, 0.6], snow: 3600, height: 5200, water: -9999, waterColor: 0x2f5866, trees: 0.12, clouds: 0.55, cloudBase: 4200, sunColor: 0xfff2e6, peak: true },
+  bay: { fields: 0.15, name: 'Golden Bay', env: 'venice_sunset', az: 255, el: 18, turb: 3.5, ray: 1.6, exposure: 0.6, fog: ['#cdbfae', 0.000038], grass: [0.9, 0.98, 0.62], rock: [0.82, 0.74, 0.64], sand: [0.88, 0.8, 0.64], snow: 99999, height: 420, water: 0, waterColor: 0x1d4b5c, trees: 0.55, clouds: 0.35, cloudBase: 900, sunColor: 0xffd2a0, city: 1, cityBlocks: [[350, -9600, 650, 240], [-700, -7600, 450, 110], [600, -5200, 380, 80]], bridge: true },
   night: { fields: 0.1, name: 'City Lights (night)', env: 'moonless_golf', az: 30, el: -9, turb: 1, ray: 0.4, exposure: 1.15, fog: ['#141a26', 0.00005], grass: [0.6, 0.7, 0.6], rock: [0.7, 0.72, 0.78], sand: [0.6, 0.58, 0.55], snow: 99999, height: 380, water: 0, waterColor: 0x0a1626, trees: 0.45, clouds: 0.2, cloudBase: 1800, sunColor: 0x8fa4d6, city: 1, night: true, sunIntensity: 0.35, hemi: 0.22, envIntensity: 0.35 },
 };
 
@@ -45,6 +55,23 @@ export function extraHeight(key, x, z, n, detail, c) {
     const cone = Math.max(0, 1 - dv / 3600);
     h = Math.max(h, Math.pow(cone, 1.6) * 1500 - Math.max(0, 1 - dv / 420) * 260 + detail * cone);
     return h;
+  }
+  if (key === 'himalaya') {
+    // a deep glacier valley with the airfield on its floor, sharp ridges and an 8,800 m summit to the north
+    const ridge = 1 - Math.abs(noise2(x * 0.00016, z * 0.00016) * 2 - 1);
+    const side = Math.min(1, Math.max(0, (Math.abs(x) - 700) / 5200));
+    let h = 40 + n * 260 + detail * 1.4 + c.height * side * side * (0.35 + 0.65 * ridge * ridge);
+    const dp = Math.hypot((x - 5200) / 1.15, z + 16500);
+    h += 8800 * Math.pow(Math.max(0, 1 - dp / 7800), 2.1) * (0.9 + 0.1 * ridge);
+    return h;
+  }
+  if (key === 'bay') {
+    // rolling coastal hills, a long bay to the east, a narrow strait (spanned by the bridge) and the open sea
+    const dx = x - 3500;
+    const halfW = z > -11000 ? 2400 : z > -13200 ? 800 : 12000;
+    const shore = Math.min(1, Math.max(0, (Math.abs(dx) - halfW + 250) / 500));
+    const land = 30 + n * 160 + detail * 0.45 + Math.max(0, (-x - 600) / 4000) * c.height * (0.5 + noise2(x * 0.0005, z * 0.0004)) + (dx > 0 ? Math.min(1, dx / 6000) * 380 : 0);
+    return land * shore + (-38 + detail * 0.05) * (1 - shore);
   }
   if (key === 'metro' || key === 'night') {
     // a broad river valley: gentle hills inland, harbour water along the east side
@@ -70,6 +97,26 @@ export const COURSES = {
   canyon: { name: 'Low-level dash', brief: 'Race down the valley floor through low rings. Watch the terrain!', start: { x: 0, z: 2000, alt: 900, heading: 90 },
     points: () => [[0, 0, -2000], [150, 0, -3600], [-200, 0, -5200], [250, 0, -6800], [-150, 0, -8400], [200, 0, -10000], [-250, 0, -11600], [100, 0, -13200]], clear: 70, low: true },
 };
+
+// ------------------------------------------------------------------ campaign
+// Twelve missions across the aircraft and locations. Earn up to three stars each; one star unlocks the next.
+export const CAMPAIGN = [
+  { title: 'First solo circuit', brief: 'Fly the airport traffic pattern in the trainer and finish low over the runway.', ac: 'trainer', region: 'alpine', mode: 'race', course: 'circuit' },
+  { title: 'Valley explorer', brief: 'Take the bush plane down the whole alpine valley, ring by ring.', ac: 'bush', region: 'alpine', mode: 'race', course: 'valley' },
+  { title: 'Island hopper', brief: 'Bring the classic twin-radial airliner in to land on the island runway.', ac: 'classic', region: 'islands', mode: 'landing' },
+  { title: 'Canyon dash', brief: 'Race the warbird through the low-level rings in the red-rock canyon.', ac: 'warbird', region: 'canyon', mode: 'race', course: 'canyon' },
+  { title: 'Desert star hunt', brief: 'Collect the stars over the dunes in the aerobatic plane. Smoke on!', ac: 'aerobat', region: 'desert', mode: 'stars' },
+  { title: 'Volcano loop', brief: 'Fly the heading-120 route around the volcano in the stunt biplane.', ac: 'biplane', region: 'volcano', mode: 'race', course: 'turn' },
+  { title: 'Fjord freighter', brief: 'Haul the four-turboprop cargo plane along the glacier fjords.', ac: 'cargo', region: 'arctic', mode: 'race', course: 'valley' },
+  { title: 'Golden Bay arrival', brief: 'Land the jumbo jet at Golden Bay. Start slowing early: it has a lot of momentum.', ac: 'jumbo', region: 'bay', mode: 'landing' },
+  { title: 'City lights', brief: 'Hunt stars over the city at night in the strike fighter.', ac: 'fighter', region: 'night', mode: 'stars' },
+  { title: 'Roof of the World', brief: 'Race the warbird up the Himalaya valley beneath the 8,800 m summit.', ac: 'warbird', region: 'himalaya', mode: 'race', course: 'valley' },
+  { title: 'Harbor express', brief: 'Fly the business jet around the long turn route over Harbor City.', ac: 'bizjet', region: 'metro', mode: 'race', course: 'turn' },
+  { title: 'Final check ride', brief: 'Land the airliner at blue hour with a smooth touchdown on the centre line.', ac: 'airliner', region: 'twilight', mode: 'landing' },
+];
+const CAMP_KEY = 'ff-sky-campaign';
+export function campaignStars() { try { return JSON.parse(localStorage.getItem(CAMP_KEY) || '{}'); } catch { return {}; } }
+function saveCampaign(v) { try { localStorage.setItem(CAMP_KEY, JSON.stringify(v)); } catch { /* storage blocked */ } }
 
 export const MODES = {
   race: 'Ring race', stars: 'Star hunt', landing: 'Landing challenge',
@@ -184,6 +231,15 @@ export class SkyGame {
 
   placeNav() {
     const a = this.ac || AIRCRAFT.trainer;
+    const m = this.models[this.st.aircraft];
+    if (a.model === 'craft' && m) {
+      const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3());
+      const r = Math.max(0.06, sz.x * 0.006);
+      this.nav.red.position.set(b.min.x + r, 0, -sz.z * 0.05); this.nav.green.position.set(b.max.x - r, 0, -sz.z * 0.05);
+      this.nav.white.position.set(0, b.max.y * 0.6, b.max.z - r); this.nav.strobe.position.set(0, b.min.y * 0.35, 0);
+      Object.values(this.nav).forEach(n => n.scale.setScalar(r));
+      return;
+    }
     const span = a.model === 'jet' ? 17.2 * a.scale : 5.5, y = a.model === 'jet' ? (0.6 - 4 + 4) * a.scale : 0.92, z = a.model === 'jet' ? 2 * a.scale : -0.4;
     const r = a.model === 'jet' ? 0.22 * a.scale + 0.08 : 0.07;
     this.nav.red.position.set(-span, y, z); this.nav.green.position.set(span, y, z);
@@ -199,10 +255,15 @@ export class SkyGame {
     const st = this.st, a = AIRCRAFT[id] || AIRCRAFT.trainer;
     st.aircraft = AIRCRAFT[id] ? id : 'trainer';
     try { localStorage.setItem('ff-sky-aircraft', st.aircraft); } catch { /* ignore */ }
-    const jet = a.model === 'jet';
-    st.trainer.root.visible = !jet;
-    if (!jet) st.trainer.setLivery?.(a.livery);
+    const jet = a.model === 'jet', craft = a.model === 'craft';
+    st.trainer.root.visible = !jet && !craft;
+    if (!jet && !craft) st.trainer.setLivery?.(a.livery);
     for (const [k, m] of Object.entries(this.models)) m.visible = k === st.aircraft;
+    if (craft && !this.models[st.aircraft]) {
+      const m = buildCraft(CRAFT_SPECS[st.aircraft]);
+      st.plane.add(m);
+      this.models[st.aircraft] = m;
+    }
     if (jet && !this.models[st.aircraft]) {
       const ap = buildAirliner(this.lab, { quality: a.scale < 0.6 ? 'standard' : 'high', cargoOpen: false, accent: a.accent, accent2: a.accent2, name: a.title });
       const holder = new THREE.Group();
@@ -214,10 +275,17 @@ export class SkyGame {
     }
     this.placeNav();
     // cockpit interior only for the light aircraft; jets use a nose camera
-    if (jet && st.view === 'cockpit') st.cockpit.visible = false;
-    st.eye = jet ? new THREE.Vector3(...a.eye).multiplyScalar(a.scale === 1 ? 1 : 1) : new THREE.Vector3(-0.27, 0.64, -0.16);
+    if ((jet || craft) && st.view === 'cockpit') st.cockpit.visible = false;
+    st.eye = jet || craft ? new THREE.Vector3(...a.eye) : new THREE.Vector3(-0.27, 0.64, -0.16);
     if (st.lab) st.setView(st.view);
     this.smokeOn = !!a.smoke;
+  }
+
+  /** Height of the aircraft origin above the ground when its wheels touch. */
+  gearHeight() {
+    const a = this.ac;
+    if (a.model === 'craft') return this.models[this.st.aircraft]?.userData.gear || 1.5;
+    return a.model === 'jet' ? 4.2 * a.scale : 1.45;
   }
 
   // ---------------------------------------------------------------- game flow
@@ -238,7 +306,7 @@ export class SkyGame {
       this.limit = 180;
     } else if (mode === 'landing') {
       // three nautical miles out on a stable approach to runway 09
-      const jet = this.ac.model === 'jet';
+      const jet = this.ac.model === 'jet' || this.ac.heavy || this.ac.stall > 90;
       const dist = jet ? 9000 : 5200;
       Object.assign(s, { x: (Math.random() - 0.5) * 60, z: -1050 + dist, y: 6 + dist * Math.tan(3 * Math.PI / 180), heading: 90, pitch: -2.5, throttle: jet ? 0.32 : 0.42, speed: jet ? 150 : 70 });
       this.landed = null;
@@ -250,7 +318,18 @@ export class SkyGame {
     st.panel();
   }
 
-  stop() { this.mode = null; this.clearTargets(); this.arrow.visible = false; this.beam.visible = false; this.st.panel(); }
+  /** Start campaign mission i: its aircraft, location and challenge. */
+  async startCampaign(i) {
+    const m = CAMPAIGN[i];
+    if (!m) return;
+    this.campaign = i;
+    this.setAircraft(m.ac);
+    if (this.st.region !== m.region) { this.st.setRegion(m.region); await this.st.applyAtmosphere?.(); }
+    this.start(m.mode, m.course);
+    this.lab.ui.toast(`Mission ${i + 1}: ${m.title}`, 'good');
+  }
+
+  stop() { this.mode = null; this.campaign = null; this.clearTargets(); this.arrow.visible = false; this.beam.visible = false; this.st.panel(); }
 
   clearTargets() {
     this.rings.forEach(r => this.group.remove(r)); this.rings = [];
@@ -301,6 +380,12 @@ export class SkyGame {
   chime(kind = 'good') { try { this.lab.audio?.click?.(kind); } catch { /* audio unavailable */ } }
 
   finish(text, record) {
+    if (this.campaign != null) {
+      const n = this.outcome?.stars || 0, all = campaignStars(), prev = all[this.campaign] || 0;
+      if (n > prev) { all[this.campaign] = n; saveCampaign(all); }
+      text += ` · Campaign: ${'★'.repeat(n)}${'☆'.repeat(3 - n)}${n ? '' : ' (not passed)'}`;
+    }
+    this.outcome = null;
     this.done = true; this.result = text; this.arrow.visible = false; this.beam.visible = false;
     this.st.running = false;
     if (this.st.audio) this.st.audio.gain.gain.setTargetAtTime(0, this.st.audio.ctx.currentTime, 0.3);
@@ -323,7 +408,7 @@ export class SkyGame {
     const center = Math.max(0, 100 - cl * 7);
     const score = Math.round(smooth * 0.45 + center * 0.3 + tdz * 100 * 0.25 - bank * 2);
     this.landed = { score, vs: Math.round(vs), cl: cl.toFixed(1), zone: tdz === 1 ? 'in the touchdown zone' : tdz > 0.5 ? 'a little long' : 'well past the touchdown zone' };
-    s.y = this.st.height(s.x, s.z) + 1.0 + (this.ac.model === 'jet' ? 2.5 * this.ac.scale + 1.5 : 0.4); s.pitch = 1; s.bank = 0; s.vs = 0; s.onGround = true;
+    s.y = this.st.height(s.x, s.z) + this.gearHeight(); s.pitch = 1; s.bank = 0; s.vs = 0; s.onGround = true;
     return true;
   }
 
@@ -333,10 +418,16 @@ export class SkyGame {
     // trails: smoke from the aerobatic tail, contrails from jet engines up high
     const a = this.ac, pq = st.plane.quaternion;
     if (st.running) {
-      if (this.smokeOn && a.smoke) for (let k = 0; k < 2; k++) this.trails.emit(new THREE.Vector3(0, -0.1, 4.2 + k * 0.6).applyQuaternion(pq).add(st.plane.position), 1.1, 8, new THREE.Color(0xf4f4f4));
-      if (a.contrail && s.y / FT > 4500) for (const sx of [-1, 1]) this.trails.emit(new THREE.Vector3(sx * 5.8 * a.scale, -1.2 * a.scale, 3 * a.scale).applyQuaternion(pq).add(st.plane.position), 3 * a.scale + 1.5, 9, new THREE.Color(0xffffff));
+      const sm = a.smokeAt || [0, -0.1, 4.2];
+      if (this.smokeOn && a.smoke) for (let k = 0; k < 2; k++) this.trails.emit(new THREE.Vector3(sm[0], sm[1], sm[2] + k * 0.6).applyQuaternion(pq).add(st.plane.position), 1.1, 8, new THREE.Color(0xf4f4f4));
+      const tr = a.trail || [5.8 * (a.scale || 1), -1.2 * (a.scale || 1), 3 * (a.scale || 1)], ts = a.trail ? Math.max(1.5, tr[0] * 0.15) : 3 * (a.scale || 1) + 1.5;
+      if (a.contrail && s.y / FT > 4500) for (const sx of [-1, 1]) this.trails.emit(new THREE.Vector3(sx * tr[0], tr[1], tr[2]).applyQuaternion(pq).add(st.plane.position), ts, 9, new THREE.Color(0xffffff));
     }
     this.trails.update(dt, lab.renderer.domElement.clientHeight || 800);
+    // propellers and afterburners on the extra aircraft
+    const mdl = this.models[st.aircraft];
+    if (mdl?.userData.props) for (const p of mdl.userData.props) { if (st.running) p.prop.rotation.z += dt * 50; p.disc.material.opacity = st.running ? 0.16 : 0; }
+    if (mdl?.userData.glows) for (const g of mdl.userData.glows) g.material.opacity = st.running && a.afterburner ? Math.max(0, (s.throttle - 0.8) * 4.5) * (0.85 + Math.random() * 0.15) : 0;
     // nav lights: strobe flashes, and they glow at night
     const tt = performance.now() / 1000;
     this.nav.strobe.visible = (tt % 1.2) < 0.07 || ((tt + 0.18) % 1.2) < 0.06;
@@ -361,6 +452,7 @@ export class SkyGame {
             const key = `race:${this.course}:${st.aircraft}`, t = this.time, prev = this.best[key];
             const medal = t <= this.par * 1.08 ? 'Gold' : t <= this.par * 1.3 ? 'Silver' : t <= this.par * 1.6 ? 'Bronze' : null;
             const rec = !prev || t < prev;
+            this.outcome = { stars: medal === 'Gold' ? 3 : medal === 'Silver' ? 2 : 1 };
             this.finish(`Finished in ${fmt(t)}${medal ? ' · ' + medal + ' medal' : ''}${rec ? ' · New best!' : ' · Best ' + fmt(prev)}`, rec ? { key, value: +t.toFixed(2) } : null);
             return;
           } else lab.ui.toast(`Ring ${this.next} of ${this.rings.length}`, 'good');
@@ -383,6 +475,8 @@ export class SkyGame {
       if (!this.stars.length || left <= 0) {
         const bonus = this.stars.length ? 0 : Math.round(left * 10), total = this.score + bonus, key = `stars:${st.aircraft}`, prev = this.best[key];
         const rec = !prev || total > prev;
+        const got = 24 - this.stars.length;
+        this.outcome = { stars: got >= 24 ? 3 : got >= 16 ? 2 : got >= 8 ? 1 : 0 };
         this.finish(`${24 - this.stars.length} stars · ${total} points${rec ? ' · New best!' : ' · Best ' + prev}`, rec ? { key, value: total } : null);
         return;
       }
@@ -390,10 +484,11 @@ export class SkyGame {
       target = new THREE.Vector3(0, 6, -1200);
       if (this.landed) {
         // roll out and brake
-        s.throttle = 0; s.speed = Math.max(0, s.speed - dt * (a.model === 'jet' ? 9 : 7));
+        s.throttle = 0; s.speed = Math.max(0, s.speed - dt * (a.stall > 90 ? 9 : 7));
         if (s.speed < 25) {
           const key = `landing:${st.aircraft}`, prev = this.best[key], L = this.landed;
           const rec = !prev || L.score > prev;
+          this.outcome = { stars: L.score >= 85 ? 3 : L.score >= 70 ? 2 : L.score >= 45 ? 1 : 0 };
           this.finish(`Landed ${L.zone} · ${L.vs} ft/min · ${L.cl} m off centre · ${L.score} points${rec ? ' · New best!' : ''}`, rec ? { key, value: L.score } : null);
           s.speed = 0;
           return;
@@ -441,4 +536,56 @@ export class SkyGame {
     if (b[`landing:${ac}`]) out.push(`Landing ${b[`landing:${ac}`]} pts`);
     return out.length ? out.join(' · ') : 'No records yet in this aircraft.';
   }
+}
+
+/**
+ * A red-orange suspension bridge across the strait in Golden Bay (generic design): two towers, a deck,
+ * catenary main cables and vertical suspenders. Spans along x, centred at (3500, 0, -12100).
+ */
+export function buildBridge() {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: 0xc23a26, roughness: 0.55, metalness: 0.2 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x3a3b3d, roughness: 0.85 });
+  const L = 2000, half = L / 2, towerX = 640, deckY = 67, topY = 227;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(L, 4, 28), paint); deck.position.y = deckY; g.add(deck);
+  const road = new THREE.Mesh(new THREE.BoxGeometry(L, 0.3, 22), deckMat); road.position.y = deckY + 2.15; g.add(road);
+  // towers: two legs with cross portals
+  for (const tx of [-towerX, towerX]) {
+    for (const tz of [-12, 12]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(9, topY, 9), paint); leg.position.set(tx, topY / 2, tz); g.add(leg); }
+    for (const py of [deckY + 30, 140, 185, topY - 6]) { const b = new THREE.Mesh(new THREE.BoxGeometry(7, 9, 24), paint); b.position.set(tx, py, 0); g.add(b); }
+    const base = new THREE.Mesh(new THREE.BoxGeometry(30, 40, 50), new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.9 })); base.position.set(tx, -10, 0); g.add(base);
+  }
+  // main cables (catenary between the towers, falling to the anchorages at the ends)
+  const cable = (z) => {
+    const pts = [];
+    for (let i = 0; i <= 80; i++) {
+      const x = -half + (L * i) / 80;
+      let y;
+      if (Math.abs(x) <= towerX) { const t = x / towerX; y = deckY + 6 + (topY - deckY - 6) * t * t; }
+      else { const t = (Math.abs(x) - towerX) / (half - towerX); y = topY - (topY - deckY + 4) * t; }
+      pts.push(new THREE.Vector3(x, y, z));
+    }
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 1.1, 6), paint); g.add(m);
+    return pts;
+  };
+  const susp = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 1, 0.4), paint, 2 * 130);
+  const d = new THREE.Object3D(); let n = 0;
+  for (const z of [-12, 12]) {
+    cable(z);
+    for (let x = -half + 8; x < half && n < susp.count; x += 15.5) {
+      let y;
+      if (Math.abs(x) <= towerX) { const t = x / towerX; y = deckY + 6 + (topY - deckY - 6) * t * t; }
+      else { const t = (Math.abs(x) - towerX) / (half - towerX); y = topY - (topY - deckY + 4) * t; }
+      const hgt = y - deckY - 2; if (hgt < 2) continue;
+      d.position.set(x, deckY + 2 + hgt / 2, z); d.scale.set(1, hgt, 1); d.updateMatrix(); susp.setMatrixAt(n++, d.matrix);
+    }
+  }
+  susp.count = n; g.add(susp);
+  // deck lights for dusk and night
+  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }), 80);
+  for (let i = 0; i < 80; i++) { d.position.set(-half + (i + 0.5) * (L / 80), deckY + 7, (i % 2 ? 12 : -12)); d.scale.setScalar(1); d.updateMatrix(); lamps.setMatrixAt(i, d.matrix); }
+  g.add(lamps);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  g.position.set(3500, 0, -12100);
+  return g;
 }
