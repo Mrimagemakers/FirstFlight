@@ -1,1 +1,74 @@
-{}
+{
+  "trainer": {
+    "file": "trainer.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "aerobat": {
+    "file": "aerobat.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "bush": {
+    "file": "bush.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "ultralight": {
+    "file": "ultralight.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "biplane": {
+    "file": "biplane.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "classic": {
+    "file": "classic.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "warbird": {
+    "file": "warbird.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "cargo": {
+    "file": "cargo.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "bizjet": {
+    "file": "bizjet.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "airliner": {
+    "file": "airliner.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "jumbo": {
+    "file": "jumbo.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  },
+  "fighter": {
+    "file": "fighter.glb",
+    "nose": "-z",
+    "nativeTransform": true,
+    "credit": "First Flight original aircraft"
+  }
+}
