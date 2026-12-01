@@ -38,7 +38,21 @@ export function buildTrainer(lab, { livery = 'navy', interior = true } = {}) {
           c.fillStyle = '#c9964f'; c.font = '600 0.07px system-ui, sans-serif';
           c.fillText('STUDENT PILOT ACADEMY', 0, 0.11);
         });
+        // fictional registration near the tail, and the cabin door outline
+        api.side(s, s === 'right' ? 0.29 : 0.71, 0.87, c => { c.fillStyle = '#1d2a35'; c.font = '800 0.17px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('FF-201T', 0, 0.06); });
+        api.side(s, s === 'right' ? 0.33 : 0.67, 0.43, c => { c.strokeStyle = 'rgba(30,36,42,.45)'; c.lineWidth = 0.012; c.beginPath(); c.roundRect(-0.42, -0.5, 0.84, 0.82, 0.08); c.stroke(); c.fillStyle = 'rgba(40,46,52,.6)'; c.fillRect(0.28, -0.1, 0.1, 0.03); });
       }
+      // panel seams with rivet rows
+      ctx.save(); ctx.strokeStyle = 'rgba(0,0,0,.08)'; ctx.lineWidth = 1.5; ctx.fillStyle = 'rgba(0,0,0,.08)';
+      for (let v = 0.1; v < 0.98; v += 0.075) { const y = (1 - v) * api.H; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(api.W, y); ctx.stroke(); for (let x = 2; x < api.W; x += 9) ctx.fillRect(x, y + 4, 1.6, 1.6); }
+      for (const u of [0.1, 0.42, 0.58, 0.9]) { ctx.beginPath(); ctx.moveTo(u * api.W, 0); ctx.lineTo(u * api.W, api.H * 0.9); ctx.stroke(); }
+      // exhaust soot along the belly behind the cowl, and light grime underneath
+      for (const x0 of [0, api.W * 0.94]) {
+        const g = ctx.createLinearGradient(0, (1 - 0.06) * api.H, 0, (1 - 0.5) * api.H);
+        g.addColorStop(0, 'rgba(35,30,26,.45)'); g.addColorStop(1, 'rgba(35,30,26,0)');
+        ctx.fillStyle = g; ctx.fillRect(x0, (1 - 0.5) * api.H, api.W * 0.06, api.H * 0.44);
+      }
+      ctx.restore();
     },
   });
   const fuselageMat = M.paintPlain.clone();

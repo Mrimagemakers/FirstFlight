@@ -128,6 +128,11 @@ export function buildAirliner(lab, { quality = 'high', accent = '#0f3d5c', accen
           c.fillText(name, 0, -5);
         });
       }
+      // weathering: soft dirt along the belly and faint streaks running aft from the wing root
+      ctx.save();
+      for (const [x0, x1] of [[0, W * 0.09], [W, W * 0.91]]) { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, 'rgba(70,62,52,.16)'); g.addColorStop(1, 'rgba(70,62,52,0)'); ctx.fillStyle = g; ctx.fillRect(Math.min(x0, x1), 0, W * 0.09, H); }
+      for (const u of [0.04, 0.07, 0.93, 0.96]) { const y0 = (1 - (1 - Z0) / LEN) * H, y1 = (1 - (12 - Z0) / LEN) * H; const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, 'rgba(60,52,44,.22)'); g.addColorStop(1, 'rgba(60,52,44,0)'); ctx.fillStyle = g; ctx.fillRect(u * W - 3, y1, 6, y0 - y1); }
+      ctx.restore();
       // cargo doors on the right (forward + aft)
       rrect(-11.2, -9.4, 2.25, 3.5, 'right', cargoOpen ? '#0b0f12' : null, '#80888d', 3);
       rrect(7.2, 9.0, 2.25, 3.5, 'right', null, '#80888d', 3);
