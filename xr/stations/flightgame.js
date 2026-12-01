@@ -324,7 +324,7 @@ export class SkyGame {
     (this.customLoading ||= {})[key] = true;
     try {
       const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-      const g = await loader.loadAsync('assets/aircraft/' + e.file);
+      const g = await loader.loadAsync(/^https?:/.test(e.file) ? e.file : 'assets/aircraft/' + e.file);
       const model = g.scene;
       const holder = new THREE.Group(); holder.name = 'custom-' + key;
       const turn = new THREE.Group(); turn.rotation.y = NOSE[e.nose || '+z'] ?? Math.PI; turn.add(model); holder.add(turn);
