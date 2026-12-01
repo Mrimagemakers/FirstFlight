@@ -9,8 +9,12 @@
 //  A / ✕        select (centre dot)  Menu / Options  pause menu     Y / △        cockpit / outside view
 //  LT / RT      zoom out / in        LB / RB  previous / next tab   Right stick  look around
 //  D-pad ← →    jump to next marker  Y / △   lesson panel           D-pad ↑ ↓    zoom
-//  LB / RB      previous / next station
+//  LB / RB      previous / next station                             D-pad ← →    rudder
+//
+// Switch pads swap confirm/back to Nintendo's layout. Flight sticks, yokes, throttles and pedals are handled
+// in controllers.js, which also lets players rebind the flight controls.
 import * as THREE from 'three';
+import { classify, isFlightDevice, nintendoLayout, KIND_LABEL } from './controllers.js';
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16 };
 const ORDER = ['hangar', 'walkaround', 'ramp', 'cabin', 'flight'];
@@ -20,7 +24,8 @@ const FOCUSABLE = 'button:not([disabled]), a[href], select:not([disabled]), inpu
 
 /** "xbox" | "playstation" | "generic", from the browser's controller name. */
 export function padKind(id = '') {
-  if (/045e|xbox|xinput|microsoft/i.test(id)) return 'xbox';
+  if (/057e|nintendo|pro controller|joy-?con/i.test(id)) return 'switch';
+  if (/045e|xbox|xinput|microsoft|backbone|358a|kishi|razer|gamesir|3537/i.test(id)) return 'xbox';
   if (/054c|sony|playstation|dualsense|dualshock|^wireless controller/i.test(id)) return 'playstation';
   return 'generic';
 }
@@ -28,6 +33,8 @@ export const GLYPH = {
   xbox: { A: 'A', B: 'B', X: 'X', Y: 'Y', MENU: '☰', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT' },
   playstation: { A: '✕', B: '○', X: '□', Y: '△', MENU: 'Options', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2' },
   generic: { A: 'A', B: 'B', X: 'X', Y: 'Y', MENU: 'Start', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT' },
+  // Switch buttons are reported by position: the bottom one (index 0) is labelled B on a Nintendo pad
+  switch: { A: 'B', B: 'A', X: 'Y', Y: 'X', MENU: '+', LB: 'L', RB: 'R', LT: 'ZL', RT: 'ZR' },
 };
 
 export class GamepadInput {
@@ -42,7 +49,11 @@ export class GamepadInput {
     this.center = new THREE.Vector2(0, 0);
     this.reticle = Object.assign(document.createElement('div'), { id: 'padReticle' });
     document.body.append(this.reticle);
-    addEventListener('gamepadconnected', e => this.connect(e.gamepad));
+    addEventListener('gamepadconnected', e => {
+      const gp = e.gamepad;
+      if (isFlightDevice(gp)) { this.lab.ui.toast(`${KIND_LABEL[classify(gp).kind]} connected · set it up in Settings → Controllers`); return; }
+      this.connect(gp);
+    });
     addEventListener('gamepaddisconnected', e => { if (e.gamepad.index === this.index) { this.index = null; document.body.classList.remove('pad'); this.lab.ui.toast('Controller disconnected'); } });
     // mouse or touch hands control back to the pointer
     addEventListener('pointermove', e => { if (e.pointerType && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) document.body.classList.remove('pad-nav'); }, { passive: true });
@@ -56,9 +67,8 @@ export class GamepadInput {
     this.index = gp.index; this.kind = padKind(gp.id);
     this.prev = gp.buttons.map(b => b.pressed);
     document.body.classList.add('pad');
-    const g = GLYPH[this.kind];
-    const name = this.kind === 'xbox' ? 'Xbox controller' : this.kind === 'playstation' ? 'PlayStation controller' : 'Controller';
-    this.lab.ui.toast(`${name} connected · ${g.A} select · ${g.MENU} menu · ${g.LB}/${g.RB} stations`);
+    const g = GLYPH[this.kind], swap = nintendoLayout(gp);
+    this.lab.ui.toast(`${classify(gp).name} connected · ${swap ? g.B : g.A} select · ${g.MENU} menu · ${g.LB}/${g.RB} stations`);
     this.rumble(0.4, 120);
   }
 
@@ -66,7 +76,8 @@ export class GamepadInput {
     const pads = navigator.getGamepads?.() || [];
     let gp = this.index != null ? pads[this.index] : null;
     if (!gp || !gp.connected) {
-      gp = [...pads].find(p => p && p.connected && p.mapping === 'standard') || [...pads].find(p => p && p.connected && p.buttons.length >= 12) || null;
+      const ok = p => p && p.connected && !isFlightDevice(p);
+      gp = [...pads].find(p => ok(p) && p.mapping === 'standard') || [...pads].find(p => ok(p) && p.buttons.length >= 12) || null;
       if (gp) this.connect(gp);
     }
     return gp;
@@ -81,6 +92,10 @@ export class GamepadInput {
     const gp = this.pad();
     if (!gp) return;
     const down = gp.buttons.map(b => b.pressed);
+    if (document.body.hasAttribute('data-learning')) { this.prev = down; return; } // Controls screen is learning a button
+    // Nintendo layout: the right face button confirms and the bottom one goes back
+    const swap = nintendoLayout(gp);
+    this.OK = swap ? B.B : B.A; this.BACK = swap ? B.A : B.B;
     const hit = (i) => down[i] && !this.prev[i];
     const val = (i) => gp.buttons[i]?.value || 0;
     const ax = [dz(gp.axes[0] || 0), dz(gp.axes[1] || 0), dz(gp.axes[2] || 0), dz(gp.axes[3] || 0)];
@@ -95,7 +110,7 @@ export class GamepadInput {
     if (this.lab.cardboard?.active) {
       if (hit(B.MENU)) this.lab.ui.vr.toggle('stations');
       if (hit(B.Y)) this.lab.ui.vr.toggle('lesson');
-      if (hit(B.B) && this.lab.ui.vr.page !== 'lesson') { this.lab.ui.vr.page = 'lesson'; this.lab.ui.vr.dirty = true; }
+      if (hit(this.BACK) && this.lab.ui.vr.page !== 'lesson') { this.lab.ui.vr.page = 'lesson'; this.lab.ui.vr.dirty = true; }
       this.play(gp, down, hit, val, ax, dt, !this.lab.cardboard.glasses); // glasses: sticks look around as usual
       this.prev = down;
       return;
@@ -134,8 +149,8 @@ export class GamepadInput {
       }
     } else this.repeat.dir = null;
 
-    if (hit(B.A)) { this.rumble(0.25, 40); if (cur.tagName === 'INPUT' && cur.type === 'checkbox') cur.click(); else if (cur.tagName === 'SELECT') this.adjust(cur, 'right'); else cur.click(); }
-    if (hit(B.B)) {
+    if (hit(this.OK)) { this.rumble(0.25, 40); if (cur.tagName === 'INPUT' && cur.type === 'checkbox') cur.click(); else if (cur.tagName === 'SELECT') this.adjust(cur, 'right'); else cur.click(); }
+    if (hit(this.BACK)) {
       if (root.id === 'panel') { this.panelFocus = false; cur.blur(); }
       else if (root.classList.contains('modal')) this.back(root);
     }
@@ -205,8 +220,7 @@ export class GamepadInput {
     if (hit(B.Y) && !flying && !phoneVR) { this.panelFocus = true; document.body.classList.remove('panel-collapsed'); return; }
 
     if (flying) {
-      // the flight station reads the left stick, triggers and A itself
-      if (hit(B.Y)) lab.station?.impl?.toggleView?.();
+      // the flight station reads sticks, triggers, rudder and its start / view buttons (xr/controllers.js)
       if (hit(B.X)) this.panelFocus = true;
       if (c.mode === 'cockpit' && !phoneVR) {
         const k = 2.2 * dt * (lab.camera.fov / 60);
@@ -241,7 +255,7 @@ export class GamepadInput {
     this.ray.setFromCamera(this.center, lab.camera);
     const over = lab.hotspots.hover(this.ray);
     this.reticle.classList.toggle('on', !!over);
-    if (hit(B.A)) { this.ray.setFromCamera(this.center, lab.camera); if (lab.pickRay(this.ray)) this.rumble(0.45, 70); }
+    if (hit(this.OK)) { this.ray.setFromCamera(this.center, lab.camera); if (lab.pickRay(this.ray)) this.rumble(0.45, 70); }
     if (hit(B.LEFT) || hit(B.RIGHT)) this.cycle(hit(B.RIGHT) ? 1 : -1);
     if (hit(B.RS)) c.resetZoom();
   }

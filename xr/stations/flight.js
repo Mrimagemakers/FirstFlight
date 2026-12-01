@@ -6,6 +6,7 @@ import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
 import { quality, settings } from '../settings.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { flightInput, readTilt, tiltSupported, setTilt, calibrateTilt, config as controlsConfig } from '../controllers.js';
 import { SkyGame, AIRCRAFT, EXTRA_REGIONS, extraHeight, CITY, COURSES, MODES, buildBridge, CAMPAIGN, campaignStars } from './flightgame.js';
 
 const FT = 0.3048;
@@ -716,7 +717,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 
   toggleRun() {
     this.running = !this.running;
-    if (this.running) this.startAudio();
+    if (this.running) { this.startAudio(); if (controlsConfig.tilt) calibrateTilt(); }
     if (this.audio) this.audio.gain.gain.setTargetAtTime(this.running && this.sound ? 0.06 : 0, this.audio.ctx.currentTime, 0.2);
     this.panel();
   }
@@ -768,6 +769,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       ...(g.ac.smoke ? [{ label: g.smokeOn ? 'Smoke off' : 'Smoke on', on: g.smokeOn, onClick: () => { g.smokeOn = !g.smokeOn; this.panel(); } }] : []),
       { label: this.sound ? 'Engine sound off' : 'Engine sound on', onClick: () => { this.sound = !this.sound; if (this.sound) { this.startAudio(); } if (this.audio) this.audio.gain.gain.setTargetAtTime(this.sound && this.running ? 0.05 : 0, this.audio.ctx.currentTime, 0.2); this.panel(); } },
       ...(xr ? [{ label: 'Recenter seat', onClick: () => (this.recenter = true) }] : []),
+      ...(!xr && tiltSupported() && !this.lab.cardboard?.active ? [{ label: controlsConfig.tilt ? '📱 Tilt steering off' : '📱 Tilt to steer', on: controlsConfig.tilt, onClick: async () => { const want = !controlsConfig.tilt, on = await setTilt(want); lab.ui.toast(!want ? 'Tilt steering off' : on ? 'Tilt steering on. Hold the phone how you like, then start: that becomes level flight. Turn it like a wheel to bank.' : 'Motion access was not allowed. On iPhone, allow Motion & Orientation Access for this site.'); this.panel(); } }] : []),
     ];
     if (this.campaignOpen && !g.mode) {
       const stars = campaignStars(), total = Object.values(stars).reduce((a, b) => a + b, 0);
@@ -894,6 +896,8 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   xrButton(name) { if (name === 'a') this.toggleRun(); if (name === 'b') { this.recenter = true; this.lab.ui.toast('Seat recentered'); } }
 
   // ------------------------------------------------------------------ simulation
+  menuOpen() { return !!document.querySelector('#shell .modal') || document.body.classList.contains('title') || !!this.lab.gamepad?.panelFocus || this.lab.renderer.xr.isPresenting; }
+
   readInput(dt) {
     const k = this.keys, t = this.touch;
     let roll = (k.has('ArrowRight') || t.ArrowRight ? 1 : 0) - (k.has('ArrowLeft') || t.ArrowLeft ? 1 : 0);
@@ -906,17 +910,26 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       if (!pitch && cb.pitch) pitch = cb.pitch;  // look up = nose up
       if (this.state.throttle < cb.throttle) thr = Math.max(thr, 1);
     }
-    // gamepad (desktop)
-    const pads = [...(navigator.getGamepads?.() || [])];
-    const gp = pads.find(g => g && g.connected && g.mapping === 'standard') || pads.find(g => g && g.connected && g.buttons.length >= 12);
-    const menuOpen = !!document.querySelector('#shell .modal') || document.body.classList.contains('title') || this.lab.gamepad?.panelFocus;
-    if (gp && !menuOpen) {
-      if (Math.abs(gp.axes[0]) > 0.1) roll = gp.axes[0];
-      if (Math.abs(gp.axes[1]) > 0.1) pitch = gp.axes[1];
-      thr += (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0);
-      if (gp.buttons[0]?.pressed && !this.gpA) this.toggleRun();
-      this.gpA = gp.buttons[0]?.pressed;
-    } else if (gp) this.gpA = gp.buttons[0]?.pressed;
+    // gamepads, flight sticks / HOTAS, yokes, throttle quadrants and rudder pedals, all at once (xr/controllers.js)
+    let yaw = (k.has('KeyE') || k.has('Period') ? 1 : 0) - (k.has('KeyQ') || k.has('Comma') ? 1 : 0);
+    const menuOpen = this.menuOpen();
+    const ci = flightInput(menuOpen);
+    if (!menuOpen) {
+      if (ci.roll) roll = ci.roll;
+      if (ci.pitch) pitch = ci.pitch;
+      if (ci.yaw) yaw = ci.yaw;
+      thr += ci.thrRate;
+      if (ci.thrAbs != null && Math.abs(ci.thrAbs - (this.thrAbsPrev ?? -1)) > 0.004) {
+        this.thrAbsPrev = ci.thrAbs;
+        this.state.throttle = ci.thrAbs;
+        const v = Math.round(ci.thrAbs * 100); $('throttle').value = v; $('throttleVal').textContent = v + '%';
+      }
+      if (ci.start) this.toggleRun();
+      if (ci.view) this.toggleView();
+    }
+    // phone tilt steering (Settings → Controllers), when no stick or key is in use
+    const tl = !cb && this.running ? readTilt() : null;
+    if (tl) { if (!roll) roll = tl.roll; if (!pitch) pitch = tl.pitch; }
     // XR controllers
     const lab = this.lab;
     if (lab.renderer.xr.isPresenting) {
@@ -939,11 +952,12 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       const v = Math.round(this.state.throttle * 100); $('throttle').value = v; $('throttleVal').textContent = v + '%';
     }
     if (this.lab.settings?.invertPitch) pitch = -pitch;
-    return { roll: THREE.MathUtils.clamp(roll, -1, 1), pitch: THREE.MathUtils.clamp(pitch, -1, 1) };
+    return { roll: THREE.MathUtils.clamp(roll, -1, 1), pitch: THREE.MathUtils.clamp(pitch, -1, 1), yaw: THREE.MathUtils.clamp(yaw, -1, 1) };
   }
 
   step(dt) {
     const s = this.state, inp = this.readInput(dt), A = this.game?.ac || AIRCRAFT.trainer;
+    this.inp = inp; // the Sky Challenge models move their control surfaces with it
     if (s.onGround) {
       // rolling out after a landing: stay on the runway centre line
       const v = s.speed * 0.5144, h = s.heading * Math.PI / 180;
@@ -965,6 +979,8 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     s.speed = THREE.MathUtils.clamp(s.speed, A.vmin, A.vmax);
     s.vs = s.speed * 101.27 * Math.sin(s.pitch * Math.PI / 180) * 0.85 + (s.throttle - 0.62) * A.vsK - (s.stall ? 600 : 0) - Math.abs(s.bank) * 4;
     s.turnRate = 1091 * Math.tan(s.bank * Math.PI / 180) / Math.max(40, s.speed); // deg/s
+    // rudder: a gentle flat turn (more authority when slow), with a little roll from the yaw
+    if (inp.yaw) { s.turnRate += inp.yaw * THREE.MathUtils.clamp(900 / Math.max(60, s.speed), 2, 8); s.bank += inp.yaw * A.roll * 0.08 * dt; }
     s.heading = (s.heading + s.turnRate * dt + 360) % 360;
     const v = s.speed * 0.5144;
     const h = s.heading * Math.PI / 180;
@@ -1063,6 +1079,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   update(dt, t, lab) {
     const s = this.state;
     if (this.running) this.step(dt);
+    else { const ci = flightInput(this.menuOpen()); if (ci.start) this.toggleRun(); if (ci.view) this.toggleView(); } // controller buttons while parked
     this.rings.forEach(r => (r.visible = !this.game?.mode && this.mission === 3));
     // place the airplane
     this.plane.position.set(s.x, s.y, s.z);

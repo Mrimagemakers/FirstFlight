@@ -6,7 +6,65 @@
 import * as THREE from 'three';
 import { body, loftWing, mesh, rod, lathe } from '../util.js';
 
-const PAINT = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.12, ...opts });
+// glossy paint with a clear coat, like a real airframe
+const PAINT = (color, opts = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: 0.12, clearcoat: 0.55, clearcoatRoughness: 0.28, ...opts });
+const canvasTex = (c, srgb) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
+/** Riveted seam: a fine groove with a row of rivet heads beside it. */
+function seam(x, x0, y0, x1, y1, { line = 'rgba(0,0,0,.09)', rivet = 'rgba(0,0,0,.08)', gap = 7, width = 1 } = {}) {
+  x.strokeStyle = line; x.lineWidth = width; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
+  if (!rivet) return;
+  const len = Math.hypot(x1 - x0, y1 - y0), n = Math.floor(len / gap), nx = -(y1 - y0) / len * 3, ny = (x1 - x0) / len * 3;
+  x.fillStyle = rivet;
+  for (let i = 0; i <= n; i++) { const t = i / Math.max(1, n); x.fillRect(x0 + (x1 - x0) * t + nx - 0.7, y0 + (y1 - y0) * t + ny - 0.7, 1.4, 1.4); }
+}
+
+/** Skin detail for fuselage (u around, v along) or wings (u around the aerofoil, v along the span):
+ *  panel seams, rivet rows, access panels and doors. Returns a colour overlay pass and a bump map. */
+function skinDetail(kind, spec) {
+  const W = 1024, H = 1024;
+  const bump = document.createElement('canvas'); bump.width = W; bump.height = H;
+  const b = bump.getContext('2d');
+  b.fillStyle = '#808080'; b.fillRect(0, 0, W, H);
+  const grooves = { line: '#5c5c5c', rivet: '#a6a6a6', width: 2 };
+  const lines = [];
+  if (kind === 'fuselage') {
+    for (let v = 0.08; v < 0.97; v += 0.07) lines.push([0, H * v, W, H * v]);                 // frames
+    for (const u of [0.08, 0.19, 0.42, 0.58, 0.81, 0.92]) lines.push([W * u, H * 0.04, W * u, H * 0.96]); // stringers
+  } else {
+    for (const u of [0.12, 0.3, 0.7, 0.88]) lines.push([W * u, 0, W * u, H]);                 // spars
+    for (let v = 0.12; v < 1; v += 0.125) lines.push([0, H * v, W, H * v]);                   // ribs
+  }
+  for (const l of lines) seam(b, ...l, grooves);
+  // access panels and doors
+  const panel = (ctx, u, v, w, h, style) => { ctx.strokeStyle = style; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(W * u - w / 2, H * v - h / 2, w, h, 4); ctx.stroke(); };
+  const panels = [];
+  if (kind === 'fuselage') {
+    if (spec.windows) { const [v0, v1] = spec.windows; for (const u of [0.31, 0.69]) { panels.push([u, v0 - 0.025, 20, 46], [u, v1 + 0.035, 20, 46]); } }
+    for (const u of [0.04, 0.96]) panels.push([u, 0.22, 34, 24], [u, 0.55, 40, 30]);           // belly hatches
+    panels.push([0.5, 0.3, 26, 26], [0.5, 0.7, 30, 22]);                                         // top access
+  } else panels.push([0.2, 0.3, 30, 22], [0.2, 0.62, 30, 22], [0.8, 0.45, 30, 22]);
+  for (const [u, v, w, h] of panels) panel(b, u, v, w, h, '#555');
+
+  // colour overlay: the same seams, very faint, plus a little grime on the belly / trailing edges
+  const over = (x) => {
+    for (const l of lines) seam(x, ...l);
+    for (const [u, v, w, h] of panels) panel(x, u, v, w, h, 'rgba(0,0,0,.22)');
+    const g = x.createLinearGradient(0, 0, W, 0);
+    if (kind === 'fuselage') { g.addColorStop(0, 'rgba(70,60,50,.16)'); g.addColorStop(0.12, 'rgba(70,60,50,0)'); g.addColorStop(0.88, 'rgba(70,60,50,0)'); g.addColorStop(1, 'rgba(70,60,50,.16)'); }
+    else { g.addColorStop(0, 'rgba(60,60,60,.07)'); g.addColorStop(0.08, 'rgba(0,0,0,0)'); g.addColorStop(0.92, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(60,60,60,.07)'); }
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+  };
+  return { bump: canvasTex(bump, false), over };
+}
+
+/** Plain skin texture for wings and tails (multiplies the paint colour). */
+function wingSkin(spec) {
+  const c = document.createElement('canvas'); c.width = c.height = 1024;
+  const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 1024, 1024);
+  const d = skinDetail('wing', spec); d.over(x);
+  return { map: canvasTex(c, true), bump: d.bump };
+}
 
 /** Fuselage paint: base colour, belly, cheatline, windows and a registration-style title. */
 function liveryTexture(spec) {
@@ -47,12 +105,9 @@ function liveryTexture(spec) {
       x.save(); x.translate(W * u, H * (L.titleV || 0.42)); x.rotate(rot); x.fillText(L.title, 0, 0); x.restore();
     }
   }
-  // panel lines
-  x.strokeStyle = 'rgba(0,0,0,.08)'; x.lineWidth = 1;
-  for (let v = 0.08; v < 1; v += 0.07) { x.beginPath(); x.moveTo(0, H * v); x.lineTo(W, H * v); x.stroke(); }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+  // panel seams, rivets, doors and hatches, belly grime
+  const d = skinDetail('fuselage', spec); d.over(x);
+  return { map: canvasTex(c, true), bump: d.bump };
 }
 
 /** A tapered, swept, dihedral wing pair: { span (half), root, tip, sweep, dihedral, z (root LE), y, thick, x0 } */
@@ -65,6 +120,27 @@ function wingPair(group, w, mat, camber = 0.035) {
   return out;
 }
 
+/** A hinged control surface (aileron, elevator or rudder) behind a trailing edge. a and b are the hinge
+ *  end points, ca and cb the surface chords there. Returns the hinge group: rotate it about x to deflect
+ *  (positive = trailing edge down, or to the right for a rudder). */
+function controlSurface(parent, a, b, ca, cb, mat) {
+  const pivot = new THREE.Group();
+  const d = new THREE.Vector3().subVectors(b, a), L = d.length();
+  pivot.position.copy(a);
+  pivot.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
+  parent.add(pivot);
+  const hinge = new THREE.Group(); pivot.add(hinge);
+  const ta = Math.max(0.012, ca * 0.09), tb = Math.max(0.01, cb * 0.09);
+  // a thin wedge: thick at the hinge, sharp at the trailing edge
+  const P = [[0, ta / 2, 0], [0, -ta / 2, 0], [0, 0, ca], [L, tb / 2, 0], [L, -tb / 2, 0], [L, 0, cb]];
+  const F = [[0, 2, 5], [0, 5, 3], [1, 4, 5], [1, 5, 2], [0, 3, 4], [0, 4, 1], [0, 1, 2], [3, 5, 4]];
+  const pos = [];
+  for (const f of F) for (const i of f) pos.push(...P[i]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  mesh(g, mat, hinge);
+  return hinge;
+}
+
 /** Leading-edge z of a wing at spanwise position x (for mounting engines). */
 const leAt = (w, x) => (w.z || 0) + (w.sweep || 0) * Math.min(1, Math.abs(x) / w.span);
 const yAt = (w, x) => (w.y || 0) + (w.dihedral || 0) * Math.min(1, Math.abs(x) / w.span);
@@ -73,11 +149,13 @@ export function buildCraft(spec) {
   const root = new THREE.Group();
   root.name = spec.id;
   const L = spec.livery || {};
-  const base = PAINT(L.wing || L.base || '#f2f2ee', { roughness: 0.42, side: THREE.DoubleSide });
-  const accent = PAINT(L.tail || L.stripe || '#20384c', { side: THREE.DoubleSide });
+  const skin = wingSkin(spec);
+  const base = PAINT(L.wing || L.base || '#f2f2ee', { roughness: 0.45, side: THREE.DoubleSide, map: skin.map, bumpMap: skin.bump, bumpScale: 0.6 });
+  const accent = PAINT(L.tail || L.stripe || '#20384c', { side: THREE.DoubleSide, map: skin.map, bumpMap: skin.bump, bumpScale: 0.6 });
+  const plain = PAINT(L.wing || L.base || '#f2f2ee', { roughness: 0.45, side: THREE.DoubleSide });
   const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3a8, metalness: 0.85, roughness: 0.3 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x24282c, metalness: 0.3, roughness: 0.55 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0x1b2a36, metalness: 0.1, roughness: 0.05, transmission: 0, transparent: true, opacity: 0.78, clearcoat: 1 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x1b2a36, metalness: 0.2, roughness: 0.03, transmission: 0, transparent: true, opacity: 0.72, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6, specularIntensity: 1 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.9 });
   const props = [], glows = [];
 
@@ -97,7 +175,8 @@ export function buildCraft(spec) {
     const hump = f.hump || 0;
     profile = [[nz, 0.04, 0.04, -0.15 * r], [nz + len * 0.04, r * 0.62, r * 0.62, -0.1 * r], [nz + len * 0.1, r * 0.92, r * 0.94 + hump * 0.5, hump * 0.5], [nz + len * 0.18, r, r + hump, hump], [nz + len * 0.3, r, r + hump * 0.2, hump * 0.2], [nz + len * 0.66, r, r, 0], [nz + len * 0.86, r * 0.62, r * 0.66, r * 0.25], [nz + len, r * 0.1, r * 0.16, r * 0.62]];
   }
-  const fusMat = PAINT(0xffffff, { map: liveryTexture(spec) });
+  const lv = liveryTexture(spec);
+  const fusMat = PAINT(0xffffff, { map: lv.map, bumpMap: lv.bump, bumpScale: 0.6 });
   mesh(body(profile, { seg: 40, steps: 5 }), fusMat, root);
 
   // canopy / cockpit glass
@@ -107,6 +186,12 @@ export function buildCraft(spec) {
     const m = mesh(g, glass, root, { cast: false });
     m.scale.set(c.w, c.h, c.len / 2); m.position.set(0, c.y, c.z);
     m.renderOrder = 2;
+    // canopy frame: a windscreen bow and a rear bow
+    for (const t of [-0.62, 0.15]) {
+      const a = Math.acos(Math.min(1, Math.abs(t)));
+      const bow = mesh(new THREE.TorusGeometry(1, 0.035, 6, 24, Math.PI), dark, root, { cast: false });
+      bow.scale.set(c.w * Math.sin(a) * 1.01, c.h * Math.sin(a) * 1.01, 1); bow.position.set(0, c.y, c.z + t * c.len / 2);
+    }
   }
   if (spec.windscreen) {
     // airliner-style cockpit glazing on the nose
@@ -117,6 +202,17 @@ export function buildCraft(spec) {
 
   // ---------------------------------------------------------------- wings
   for (const w of [spec.wing, spec.wing2].filter(Boolean)) wingPair(root, w, base, w.camber ?? 0.035);
+  const surfaces = [];
+  // trailing-edge point of a wing at fraction t of its half-span
+  const te = (w, dir, t) => { const x0 = w.x0 ?? 0.4, c = w.root + (w.tip - w.root) * t; return { p: new THREE.Vector3(dir * (x0 + t * (w.span - x0)), (w.y || 0) + t * (w.dihedral || 0), (w.z || 0) + t * (w.sweep || 0) + c), c }; };
+  const wingSurfaces = (w, t0, t1, frac, axis, mat) => {
+    for (const dir of [-1, 1]) {
+      // hinge runs outboard on the right, so on the left take the points in the other order to keep +x outward-right
+      const A = te(w, dir, dir > 0 ? t0 : t1), B = te(w, dir, dir > 0 ? t1 : t0);
+      surfaces.push({ hinge: controlSurface(root, A.p, B.p, A.c * frac, B.c * frac, mat), axis, side: dir });
+    }
+  };
+  if (spec.wing) wingSurfaces(spec.wing, 0.55, 0.93, 0.2, 'roll', base);
   if (spec.wing2 && spec.struts) {
     for (const dir of [-1, 1]) for (const dz of [0.05, 0.55]) rod(root, [dir * spec.wing.span * 0.7, yAt(spec.wing, spec.wing.span * 0.7) + 0.05, leAt(spec.wing, spec.wing.span * 0.7) + dz], [dir * spec.wing2.span * 0.7, yAt(spec.wing2, spec.wing2.span * 0.7) - 0.02, leAt(spec.wing2, spec.wing2.span * 0.7) + dz], 0.025, metal);
     for (const dir of [-1, 1]) rod(root, [dir * 0.35, r * 0.6, spec.wing2.z + 0.3], [dir * 0.4, spec.wing2.y, spec.wing2.z + 0.3], 0.025, metal);
@@ -128,7 +224,7 @@ export function buildCraft(spec) {
 
   // ---------------------------------------------------------------- tail
   const ht = spec.htail;
-  if (ht) wingPair(root, { ...ht, x0: ht.x0 ?? 0.1, thick: 0.09 }, base, 0);
+  if (ht) { wingPair(root, { ...ht, x0: ht.x0 ?? 0.1, thick: 0.09 }, base, 0); wingSurfaces({ ...ht, x0: ht.x0 ?? 0.1 }, 0.06, 0.95, 0.28, 'pitch', base); }
   const vt = spec.vtail;
   if (vt) {
     for (const xo of vt.twin ? [-vt.twin, vt.twin] : [0]) {
@@ -138,6 +234,10 @@ export function buildCraft(spec) {
       const m = mesh(g, accent, root);
       m.rotation.z = Math.PI / 2 + (vt.cant ? Math.sign(xo) * vt.cant : 0);
       m.position.x = xo;
+      // rudder on the fin's trailing edge
+      const fin = t => { const c = vt.root + (vt.tip - vt.root) * t; return { p: new THREE.Vector3(xo - Math.sin(vt.cant ? Math.sign(xo) * vt.cant : 0) * t * vt.h, (vt.y || 0) + t * vt.h * Math.cos(vt.cant || 0), vt.z + t * (vt.sweep || 0) + c), c }; };
+      const A = fin(0.06), B = fin(0.9);
+      surfaces.push({ hinge: controlSurface(root, A.p, B.p, A.c * 0.3, B.c * 0.3, accent), axis: 'yaw', side: 1 });
     }
   }
 
@@ -151,7 +251,7 @@ export function buildCraft(spec) {
         nac.rotation.x = Math.PI / 2;
         const fan = mesh(new THREE.CircleGeometry(e.r * 0.82, 24), dark, g, { cast: false }); fan.position.z = 0.02; fan.rotation.y = Math.PI;
         const spin = mesh(new THREE.ConeGeometry(e.r * 0.22, e.r * 0.5, 16).rotateX(-Math.PI / 2), metal, g); spin.position.z = 0.1;
-        if (e.pylon !== false) rod(root, [ex, e.y + e.r * 0.8, e.z + e.len * 0.45], [ex, e.y + e.r * 0.8 + (e.pylon || 0.8), e.z + e.len * 0.3], e.r * 0.18, base);
+        if (e.pylon !== false) rod(root, [ex, e.y + e.r * 0.8, e.z + e.len * 0.45], [ex, e.y + e.r * 0.8 + (e.pylon || 0.8), e.z + e.len * 0.3], e.r * 0.18, plain);
         const noz = mesh(new THREE.CylinderGeometry(e.r * 0.45, e.r * 0.55, e.r * 0.5, 18, 1, true).rotateX(Math.PI / 2), dark, g); noz.position.z = e.len + e.r * 0.2;
       } else if (e.type === 'nozzle') {
         // fighter exhausts with afterburner glow
@@ -164,7 +264,7 @@ export function buildCraft(spec) {
         if (e.type === 'radial') {
           const c = mesh(lathe([[e.r * 0.55, 0], [e.r * 0.62, e.r * 0.25], [e.r * 0.5, e.len]], 24), PAINT(L.cowl || L.base || '#c9ccc9', { metalness: 0.35 }), g); c.rotation.x = Math.PI / 2;
         } else if (e.type === 'turboprop') {
-          const c = mesh(lathe([[e.r * 0.3, 0], [e.r * 0.45, e.r * 0.5], [e.r * 0.5, e.len * 0.6], [e.r * 0.25, e.len]], 20), base, g); c.rotation.x = Math.PI / 2;
+          const c = mesh(lathe([[e.r * 0.3, 0], [e.r * 0.45, e.r * 0.5], [e.r * 0.5, e.len * 0.6], [e.r * 0.25, e.len]], 20), plain, g); c.rotation.x = Math.PI / 2;
         }
         const hub = mesh(new THREE.ConeGeometry(e.hub || 0.18, (e.hub || 0.18) * 1.8, 16).rotateX(-Math.PI / 2), PAINT(L.spinner || '#c9ccc9', { metalness: 0.6 }), g);
         hub.position.z = -0.12;
@@ -205,6 +305,7 @@ export function buildCraft(spec) {
 
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   root.userData.props = props;
+  root.userData.surfaces = surfaces;
   root.userData.glows = glows;
   root.userData.gear = gh;
   return root;

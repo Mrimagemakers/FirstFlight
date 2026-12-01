@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { settings, setSetting, resetSettings, QUALITY, VERSION } from './settings.js';
 import { audio } from './audio.js';
+import { controlsScreen } from './controllers.js';
 // AR can't run inside a preview frame: there, open the live site instead
 const AR_LINK = (() => {
   let framed = false; try { framed = window.self !== window.top && !window.top.location.href; } catch { framed = true; }
@@ -58,7 +59,7 @@ export class Shell {
         <a href="index.html" target="_top" data-act="hub">Careers hub ↗</a>
         <button data-act="about">About</button>
       </nav>
-      <footer class="t-foot"><span>v${VERSION}</span><span>${this.support.vr ? 'VR headset detected' : 'Works with mouse, touch, Xbox and PlayStation controllers, and WebXR headsets'}</span><span>© PenGame Publishing</span></footer>
+      <footer class="t-foot"><span>v${VERSION}</span><span>${this.support.vr ? 'VR headset detected' : 'Works with mouse, touch, gamepads, flight sticks and yokes, and WebXR headsets'}</span><span>© PenGame Publishing</span></footer>
     </section>`));
     this.bind({ start: () => this.stations(), continue: () => this.launch(lastSt.key), vr: () => { this.launch(last || 'ramp').then(() => lab.startXR('immersive-vr').catch(e => lab.ui.toast('Could not start VR: ' + e.message, 'bad'))); }, settings: () => this.settings('title'), help: () => this.help('title'), about: () => this.about('title'), cardboard: () => this.phoneVR(false), watch: () => this.phoneVR(true), glasses: () => this.glasses('title') });
     // attract mode: slow cinematic orbit around the airliner at the gate
@@ -169,6 +170,7 @@ export class Shell {
       ${this.support.cardboard && !this.support.vr ? '<button data-act="cardboard">Phone VR (Cardboard)</button><button data-act="watch">Watch in phone VR</button>' : ''}
       <button data-act="glasses">Smart glasses</button>
       <button data-act="settings">Settings</button>
+      <button data-act="controllers">Controllers &amp; flight sticks</button>
       <button data-act="help">How to play</button>
       <button data-act="about">About &amp; licenses</button>
       <a ${AR_LINK}>AR aircraft explorer ↗</a>
@@ -181,6 +183,7 @@ export class Shell {
       if (a === 'resume') this.close();
       if (a === 'stations') this.stations();
       if (a === 'settings') this.settings();
+      if (a === 'controllers') this.controllers();
       if (a === 'help') this.help();
       if (a === 'about') this.about();
       if (a === 'title') { this.close(); this.showTitle(); }
@@ -216,6 +219,7 @@ export class Shell {
         <label class="chk"><input type="checkbox" id="set-teleportFade" ${s.teleportFade ? 'checked' : ''}> Fade when teleporting</label>
       </fieldset>
       <fieldset><legend>Controls &amp; help</legend>
+        <button type="button" data-act="controllers">Controllers, flight sticks, pedals &amp; tilt…</button>
         <label class="chk"><input type="checkbox" id="set-invertPitch" ${s.invertPitch ? 'checked' : ''}> Invert pitch when flying</label>
         <label class="chk"><input type="checkbox" id="set-showHints" ${s.showHints ? 'checked' : ''}> Show tips</label>
         <button type="button" data-act="reset" class="ghost">Reset all settings</button>
@@ -231,6 +235,7 @@ export class Shell {
     }));
     body.querySelector('#set-volume').addEventListener('input', e => setSetting('volume', +e.target.value));
     body.querySelector('[data-act=reset]').onclick = () => { resetSettings(); this.settings(from); };
+    body.querySelector('[data-act=controllers]').onclick = () => this.controllers(from, true);
     let armed = false;
     body.querySelector('[data-act=progress]').onclick = (e) => {
       if (!armed) { armed = true; e.target.textContent = 'Tap again to erase all progress'; return; }
@@ -241,6 +246,12 @@ export class Shell {
     this.modal('Settings', body, { back });
   }
 
+  /** Gamepads, flight sticks / HOTAS, yokes, throttles, pedals and phone tilt: bindings and feel. */
+  controllers(from, fromSettings) {
+    const back = () => (fromSettings ? this.settings(from) : from === 'title' ? this.close() : this.pause());
+    this.modal('Controllers', controlsScreen(this.lab.ui), { back, wide: true });
+  }
+
   help(from) {
     const back = () => (from === 'title' ? this.close() : this.pause());
     this.modal('How to play', `<div class="help">
@@ -249,7 +260,10 @@ export class Shell {
       <section><h3>VR headset</h3><ul><li><b>Menu panel</b>: it rides on your left controller like a tablet. Point with the right controller and pull the <b>trigger</b> to press its buttons. Tabs: Lesson, Stations, Comfort, Exit VR.</li><li><b>X</b>: show or hide the menu. <b>Y</b>: jump straight to Stations.</li><li><b>Right stick</b>: push forward to aim a teleport, release to jump; push left or right to turn.</li><li><b>Left stick</b>: walk; click the stick to move faster.</li><li><b>Flying</b>: left stick flies, right stick sets power, <b>A</b> starts or stops the engine, <b>B</b> recenters your seat.</li><li>Prefer a floating menu, smooth turning, teleport-only or a seated height? Change it on the panel’s <b>Comfort</b> tab.</li></ul></section>
       <section><h3>Smart glasses</h3><ul><li><b>Video glasses</b> (XREAL, VITURE, RayNeo, Rokid): plug them in, switch them to 3D mode, then choose <b>Play on smart glasses → 3D side-by-side</b> or press <b>G</b> (<b>Shift+G</b> for half side-by-side).</li><li>Play with a mouse and keyboard or an Xbox / PlayStation controller; a click or A / ✕ selects what the centre dot is on. <b>Esc</b> returns to 2D.</li><li><b>AR and mixed-reality glasses</b> (Snap Spectacles, Android XR, Apple Vision Pro): open this page in the glasses’ browser and choose <b>Play on glasses</b>. Pinch to select. With no controllers, fly with your head: pinch to start, tilt to bank, look up or down to climb or descend.</li></ul></section>
       <section><h3>Phone VR (Google Cardboard)</h3><ul><li>On a phone, choose <b>Play in phone VR</b> or <b>Watch in phone VR</b>, turn the phone sideways and put it in your viewer.</li><li><b>Look</b> by turning your head. Hold the centre dot on a marker or menu button to select it, or press the viewer’s button.</li><li><b>Press and hold</b> to walk where you look; <b>tap the floor</b> to walk there; <b>double-tap</b> to recenter.</li><li><b>Flying</b>: tap to start, tilt your head to bank, look up or down to climb or descend.</li><li>Choose <b>Exit VR</b> on the floating menu, or tap ✕, to leave.</li></ul></section>
-      <section><h3>Xbox &amp; PlayStation controllers</h3><ul><li>Connect by USB or Bluetooth and press any button.</li><li><b>Left stick</b> walks, <b>right stick</b> looks; click the left stick to run.</li><li><b>A / ✕</b> selects what the centre dot is on. <b>D-pad ← →</b> turns to the next marker.</li><li><b>LT / RT</b> (L2 / R2) zoom; click the right stick to reset.</li><li><b>LB / RB</b> (L1 / R1) previous / next station. <b>Y / △</b> jumps into the lesson panel’s buttons.</li><li><b>Menu / Options</b> pauses; in menus the <b>d-pad</b> moves, <b>A / ✕</b> chooses, <b>B / ○</b> goes back.</li><li><b>Flying</b>: left stick flies, RT / LT power, A / ✕ start or pause, Y / △ cockpit or outside view, right stick looks around.</li></ul></section>
+      <section><h3>Xbox &amp; PlayStation controllers</h3><ul><li>Connect by USB or Bluetooth and press any button.</li><li><b>Left stick</b> walks, <b>right stick</b> looks; click the left stick to run.</li><li><b>A / ✕</b> selects what the centre dot is on. <b>D-pad ← →</b> turns to the next marker.</li><li><b>LT / RT</b> (L2 / R2) zoom; click the right stick to reset.</li><li><b>LB / RB</b> (L1 / R1) previous / next station. <b>Y / △</b> jumps into the lesson panel’s buttons.</li><li><b>Menu / Options</b> pauses; in menus the <b>d-pad</b> moves, <b>A / ✕</b> chooses, <b>B / ○</b> goes back.</li><li><b>Flying</b>: left stick flies, RT / LT power, <b>d-pad ← →</b> rudder, A / ✕ start or pause, Y / △ cockpit or outside view, right stick looks around.</li></ul></section>
+      <section><h3>Switch &amp; other gamepads</h3><ul><li>Nintendo Switch Pro and Joy-Con, 8BitDo, Stadia, Backbone, Razer Kishi, GameSir, Steam and SHIELD controllers work like the pads above.</li><li>On a Switch controller the <b>right button (A)</b> confirms and the <b>bottom button (B)</b> goes back. Change this under <b>Controllers → Button layout</b>.</li></ul></section>
+      <section><h3>Flight sticks, yokes, throttles &amp; pedals</h3><ul><li>Plug in a joystick or HOTAS, a yoke, a throttle quadrant or rudder pedals, then press a button on each. You can use them all at once.</li><li>Open <b>Settings → Controllers</b> (or <b>Controllers</b> in the pause menu) to see each device. Choose <b>Set</b> next to an action and move the control or press the button to bind it. Tick <b>invert</b> if it works backwards.</li><li>Adjust the dead zone, sensitivity and response curve there too.</li><li>Keyboard rudder: <b>Q / E</b> (or <b>, / .</b>).</li></ul></section>
+      <section><h3>Phone tilt steering</h3><ul><li>In the Fly station, tap <b>📱 Tilt to steer</b> (or turn it on under Controllers). On iPhone, allow motion access when asked.</li><li>Hold the phone how you like and start the flight: that becomes level. Turn it like a steering wheel to bank; tip the top away to dive and toward you to climb.</li></ul></section>
       <section><h3>Sky Challenge (Fly station)</h3><ul><li>Choose a <b>ring race</b> on one of four training routes, a <b>star hunt</b> or the <b>landing challenge</b> from the lesson panel.</li><li>Pick from 12 aircraft, from an ultralight and a stunt biplane to a warbird, a four-turboprop cargo plane, a jumbo jet and an afterburning strike fighter, over 13 locations including Roof of the World (an 8,800 m summit) and Golden Bay with its red suspension bridge.</li><li>Choose <b>Campaign</b> for 12 missions in a row. Earn up to 3 stars on each; a star unlocks the next mission.</li><li>On High or Ultra quality the trainer cockpit uses HD gauges.</li><li>The gold arrow and light beam point to your next target. Beat par for gold, silver or bronze; best times and scores are saved.</li><li>In VR the controllers rumble on every ring and star.</li></ul></section>
     </div>`, { back, wide: true });
   }

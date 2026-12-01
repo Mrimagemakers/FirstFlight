@@ -7,6 +7,23 @@ import * as THREE from 'three';
 import { noise2, rand } from '../util.js';
 import { buildAirliner } from '../models/airliner.js';
 import { buildCraft, CRAFT_SPECS } from '../models/craft.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+// ------------------------------------------------------------------ drop-in aircraft models
+// Put a GLB in assets/aircraft/ and list it in assets/aircraft/aircraft.json to replace a built-in
+// aircraft (see assets/aircraft/README.md). It is sized and seated on the gear automatically.
+let manifest = null;
+const loadManifest = () => (manifest ||= fetch('assets/aircraft/aircraft.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : {})).catch(() => ({})));
+/** Bounding box of a part of the aircraft in the aircraft's own frame (ignores where it is flying). */
+function localBox(plane, obj) {
+  const p = plane.position.clone(), q = plane.quaternion.clone(), sc = plane.scale.clone();
+  plane.position.set(0, 0, 0); plane.quaternion.identity(); plane.scale.set(1, 1, 1); plane.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(obj);
+  plane.position.copy(p); plane.quaternion.copy(q); plane.scale.copy(sc); plane.updateMatrixWorld(true);
+  return b;
+}
+const NOSE = { '+z': Math.PI, '-z': 0, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
 
 const FT = 0.3048;
 
@@ -233,7 +250,7 @@ export class SkyGame {
     const a = this.ac || AIRCRAFT.trainer;
     const m = this.models[this.st.aircraft];
     if (a.model === 'craft' && m) {
-      const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3());
+      const b = localBox(this.st.plane, m), sz = b.getSize(new THREE.Vector3());
       const r = Math.max(0.06, sz.x * 0.006);
       this.nav.red.position.set(b.min.x + r, 0, -sz.z * 0.05); this.nav.green.position.set(b.max.x - r, 0, -sz.z * 0.05);
       this.nav.white.position.set(0, b.max.y * 0.6, b.max.z - r); this.nav.strobe.position.set(0, b.min.y * 0.35, 0);
@@ -273,12 +290,59 @@ export class SkyGame {
       st.plane.add(holder);
       this.models[st.aircraft] = holder;
     }
+    this.custom ||= {};
+    for (const [k, m] of Object.entries(this.custom)) m.visible = k === st.aircraft;
+    if (this.custom[st.aircraft]) this.hideBuiltIn(true);
+    else { this.hideBuiltIn(false); this.loadCustom(st.aircraft); }
     this.placeNav();
     // cockpit interior only for the light aircraft; jets use a nose camera
     if ((jet || craft) && st.view === 'cockpit') st.cockpit.visible = false;
     st.eye = jet || craft ? new THREE.Vector3(...a.eye) : new THREE.Vector3(-0.27, 0.64, -0.16);
     if (st.lab) st.setView(st.view);
     this.smokeOn = !!a.smoke;
+  }
+
+  /** The built-in model for the current aircraft (the shared trainer for the light aircraft). */
+  builtIn() { return this.models[this.st.aircraft] || this.st.trainer.root; }
+  hideBuiltIn(hide) {
+    this.builtIn().traverse(o => {
+      if (!o.isMesh) return;
+      if (hide && o.userData.prevVis === undefined) { o.userData.prevVis = o.visible; o.visible = false; }
+      else if (!hide && o.userData.prevVis !== undefined) { o.visible = o.userData.prevVis; delete o.userData.prevVis; }
+    });
+  }
+
+  /** Swap in a drop-in GLB for this aircraft, if assets/aircraft/aircraft.json lists one. */
+  async loadCustom(key) {
+    const m = await loadManifest();
+    const e = m[key];
+    if (!e || !e.file || this.customLoading?.[key]) return;
+    (this.customLoading ||= {})[key] = true;
+    try {
+      const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+      const g = await loader.loadAsync('assets/aircraft/' + e.file);
+      const model = g.scene;
+      const holder = new THREE.Group(); holder.name = 'custom-' + key;
+      const turn = new THREE.Group(); turn.rotation.y = NOSE[e.nose || '+z'] ?? Math.PI; turn.add(model); holder.add(turn);
+      // fit: match the built-in model's length (or e.length in metres), centre it and seat it on the gear
+      const ref = localBox(this.st.plane, this.builtIn()), rs = ref.getSize(new THREE.Vector3());
+      let box = new THREE.Box3().setFromObject(holder), sz = box.getSize(new THREE.Vector3());
+      const k = (e.length || rs.z) / Math.max(1e-3, sz.z) * (e.scale || 1);
+      holder.scale.setScalar(k);
+      box = new THREE.Box3().setFromObject(holder); const c = box.getCenter(new THREE.Vector3());
+      holder.position.set(-c.x, -this.gearHeight() - box.min.y + (e.y || 0), -c.z + (e.z ?? ref.getCenter(new THREE.Vector3()).z));
+      const props = [];
+      holder.traverse(o => {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material.side = THREE.DoubleSide; }
+        if (/prop|rotor|fan|blade/i.test(o.name) && !o.isMesh && o.children.length) props.push(o);
+      });
+      holder.userData.spin = props; holder.userData.spinAxis = e.spinAxis || 'z';
+      this.st.plane.add(holder);
+      this.custom[key] = holder;
+      holder.visible = this.st.aircraft === key;
+      if (holder.visible) { this.hideBuiltIn(true); this.placeNav(); }
+      console.info('[aircraft] using', e.file, 'for', key, e.credit ? '· ' + e.credit : '');
+    } catch (err) { console.warn('[aircraft] could not load', e.file, err); }
   }
 
   /** Height of the aircraft origin above the ground when its wheels touch. */
@@ -427,6 +491,16 @@ export class SkyGame {
     // propellers and afterburners on the extra aircraft
     const mdl = this.models[st.aircraft];
     if (mdl?.userData.props) for (const p of mdl.userData.props) { if (st.running) p.prop.rotation.z += dt * 50; p.disc.material.opacity = st.running ? 0.16 : 0; }
+    // ailerons, elevators and rudder follow the controls
+    if (mdl?.userData.surfaces?.length && mdl.visible) {
+      const inp = st.running && st.inp ? st.inp : { roll: 0, pitch: 0, yaw: 0 }, max = 0.42, k = 1 - Math.exp(-12 * dt);
+      for (const c of mdl.userData.surfaces) {
+        const want = c.axis === 'roll' ? -inp.roll * c.side * max : c.axis === 'pitch' ? -inp.pitch * max * 0.8 : (inp.yaw || 0) * max;
+        c.hinge.rotation.x += (want - c.hinge.rotation.x) * k;
+      }
+    }
+    const cm = this.custom?.[st.aircraft];
+    if (cm?.visible && st.running) for (const p of cm.userData.spin) p.rotation[cm.userData.spinAxis] += dt * 50;
     if (mdl?.userData.glows) for (const g of mdl.userData.glows) g.material.opacity = st.running && a.afterburner ? Math.max(0, (s.throttle - 0.8) * 4.5) * (0.85 + Math.random() * 0.15) : 0;
     // nav lights: strobe flashes, and they glow at night
     const tt = performance.now() / 1000;

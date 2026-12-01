@@ -57,7 +57,7 @@
   <nav class="ft-col" aria-label="Play"><h4>Play</h4><button onclick="ffFly()">Free flight</button><button onclick="ffCampaign()">Campaign</button><button onclick="go('sim')">3D & VR lab</button><button onclick="go('ar')">AR aircraft explorer</button></nav>
   <nav class="ft-col" aria-label="Careers"><h4>Careers</h4><button onclick="go('new')">New to aviation</button><button onclick="go('paths')">Career paths</button><button onclick="go('onboarding')">First 90 days</button><button onclick="go('jobs')">Job search</button></nav>
   <nav class="ft-col" aria-label="Academy"><h4>Academy</h4><button onclick="go('learn')">Pilot handbook</button><button onclick="go('courses')">Courses</button><button onclick="go('quiz')">Knowledge check</button><button onclick="go('encyclopedia')">Encyclopedia</button></nav>
-  <div class="ft-col"><h4>Plays on</h4><ul class="ft-plat"><li>Desktop browsers</li><li>Phones & tablets</li><li>WebXR VR & AR headsets</li><li>Phone VR viewers</li><li>Smart glasses</li><li>Xbox & PlayStation controllers</li></ul></div>
+  <div class="ft-col"><h4>Plays on</h4><ul class="ft-plat"><li>Desktop browsers</li><li>Phones & tablets</li><li>WebXR VR & AR headsets</li><li>Phone VR viewers</li><li>Smart glasses</li><li>Xbox, PlayStation & Switch pads</li><li>Flight sticks, yokes & pedals</li></ul></div>
 </div>
 <div class="ft-legal"><p>Educational exploration only. This hub does not issue certificates, airport access, employment qualifications or flight-training credit. Employer training, airport access requirements and task-specific authorization determine when someone can work independently. Simplified simulations; real aircraft fly very differently, so learn real procedures from your employer, airline or instructor and the approved documentation.</p><p class="ft-credit">© First Flight · 3D lab lighting uses CC0 HDR imagery from Poly Haven · Built with three.js and WebXR</p></div>`;
 
@@ -147,7 +147,7 @@
       <button class="btn sp-ghost" onclick="go('sim')">◎ Enter the 3D & VR lab</button>
       <button class="btn sp-ghost" onclick="go('hub')">Explore careers →</button>
     </div>
-    <ul class="sp-chips"><li>Free in your browser</li><li>WebXR VR & AR</li><li>Phone VR</li><li>Smart glasses</li><li>Xbox & PlayStation pads</li></ul>
+    <ul class="sp-chips"><li>Free in your browser</li><li>WebXR VR & AR</li><li>Phone VR</li><li>Smart glasses</li><li>Gamepads, flight sticks & yokes</li></ul>
   </div>
   <div class="sp-media">
     <p class="sp-caption">${esc(SLIDES[0][2])}</p>
@@ -173,7 +173,7 @@
       <div><dt>Genre</dt><dd>Flight, simulation, education</dd></div>
       <div><dt>Game modes</dt><dd>Single player · campaign · free flight</dd></div>
       <div><dt>Play on</dt><dd>Desktop, phone & tablet, WebXR headsets, phone VR, smart glasses</dd></div>
-      <div><dt>Controls</dt><dd>Keyboard & mouse, touch, VR controllers, gamepads, head gaze</dd></div>
+      <div><dt>Controls</dt><dd>Keyboard & mouse, touch, phone tilt, VR controllers, gamepads (Xbox, PlayStation, Switch), flight sticks, yokes, throttles & rudder pedals, head gaze</dd></div>
       <div><dt>Play area</dt><dd>Seated or standing</dd></div>
       <div><dt>Language</dt><dd>English</dd></div>
     </dl>

@@ -4,6 +4,8 @@ A Progressive Web App built on Three.js and WebXR, published by PenGame Publishi
 
 * `lab.html` is **the app**: a title screen, five training stations, settings, VR and offline play.
 * The Fly station includes **Sky Challenge** (`xr/stations/flightgame.js`, procedural aircraft in `xr/models/craft.js`): 12 aircraft, 13 locations, a 12-mission campaign, ring races, star hunts and landing challenges.
+* **Controllers** (`xr/controllers.js`, `xr/gamepad.js`): Xbox, PlayStation, Switch, 8BitDo and other gamepads; flight sticks / HOTAS, yokes, throttle quadrants and rudder pedals used together; phone tilt steering; a Controls screen to rebind every flight action.
+* **Drop-in aircraft models**: put a GLB in `assets/aircraft/` and list it in `assets/aircraft/aircraft.json` to replace any built-in aircraft (see `assets/aircraft/README.md`).
 * `ar.html` is the **AR aircraft explorer** (`xr/ar/`, models in `xr/models/parts.js`): nine labelled 3D models with exploded views, WebXR AR on Android and Quest, and AR Quick Look on iPhone/iPad.
 * `index.html` is the **Aviation Careers & New-Hire Learning Hub** website, with the 3D lab embedded and the **Aviation Maintenance Center** (`maintenance-data.js`, `maintenance.js`): maintenance careers, the A&P pathway, tutorials and technician tools.
 

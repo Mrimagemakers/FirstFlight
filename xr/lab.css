@@ -209,3 +209,30 @@ body.cardboard #top,body.cardboard #panel,body.cardboard #hint,body.cardboard #h
 .glasses p{color:#c9d7dc;font-size:13.5px;line-height:1.55;margin:0 0 12px}
 .glasses .small{font-size:12px;color:#8ea4ac;margin-top:12px}
 body.glasses{cursor:crosshair}
+/* Controllers screen: gamepads, flight sticks / HOTAS, yokes, throttles, pedals, phone tilt */
+.controls-screen{display:grid;gap:14px;font-size:13.5px}
+.controls-screen .cs-lead{margin:0;color:var(--muted)}
+.cs-empty{display:grid;gap:4px;padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)}.cs-empty b{color:var(--text)}
+.cs-devices{display:flex;gap:8px;flex-wrap:wrap}
+.cs-devices button{display:grid;text-align:left;gap:2px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);cursor:pointer;max-width:260px}
+.cs-devices button small{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-devices button.on{border-color:var(--gold);background:rgba(214,167,95,.12)}
+.cs-dev{display:grid;gap:10px}
+.cs-dev>label,.cs-tune label{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.cs-dev select,.cs-tune select{min-width:180px}
+.cs-map{width:100%;border-collapse:collapse}
+.cs-map th{text-align:left;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:4px 6px}
+.cs-map td{padding:6px;border-top:1px solid var(--line);vertical-align:middle}
+.cs-inv{font-size:11.5px;color:var(--muted);margin-left:8px;white-space:nowrap}.cs-inv input{accent-color:var(--gold);vertical-align:-2px}
+.cs-btns{white-space:nowrap;text-align:right}.cs-btns button{padding:5px 10px;margin-left:4px;font-size:12px}
+.cs-live{display:block;position:relative;width:90px;height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden}
+.cs-live i{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--gold);border-radius:5px}
+.cs-live.centre:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.35)}
+.cs-prompt{padding:10px 14px;border-radius:10px;background:rgba(214,167,95,.14);border:1px solid rgba(214,167,95,.4);color:#f3dfbd;font-weight:600}
+.cs-tune{border:1px solid var(--line);border-radius:12px;padding:12px 14px 14px;display:grid;gap:10px;margin:0}
+.cs-tune legend{padding:0 6px;color:var(--gold);font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.cs-tune input[type=range]{flex:1;max-width:50%;accent-color:var(--gold)}.cs-tune output{width:84px;text-align:right;color:var(--muted);font-size:12px}
+.cs-tune label.chk{justify-content:flex-start}.cs-tune input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold);flex:none}
+.controls-screen .ghost{background:transparent;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 12px;cursor:pointer}
+.controls-screen{min-width:0}.controls-screen *{min-width:0}
+@media(max-width:640px){.cs-map th:nth-child(3),.cs-map td:nth-child(3){display:none}.cs-tune input[type=range]{max-width:40%}.cs-devices button{flex:1 1 140px;max-width:100%}.cs-dev select,.cs-tune select{min-width:0;max-width:58%}.cs-map td{padding:6px 3px;font-size:12.5px}.cs-btns button{padding:5px 8px;margin-left:2px}.cs-inv{display:block;margin:2px 0 0}.cs-tune label{flex-wrap:wrap}}
