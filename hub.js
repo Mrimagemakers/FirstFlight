@@ -47,7 +47,7 @@
   const bottom = $('.aside-bottom'); if (bottom) bottom.innerHTML = '<span class="badge">CAREERS · XR · ACADEMY</span><p>Explore aviation work.<br>Practice it safely in 3D and VR.</p><small>U.S.-focused learning framework</small>';
   const header = $('header');
   header.innerHTML = `<div class="hdr-l"><span class="hdr-crumb">FIRST FLIGHT <i>/</i></span><b id="hdrTitle">Welcome</b></div>
-<div class="hdr-r"><span class="hdr-meta"><i></i>12 aircraft · 13 locations · VR ready</span><button class="hdr-link" onclick="go('hub')">Careers</button><button class="hdr-link" onclick="go('sim')">3D & VR lab</button><button class="btn hdr-fly" onclick="ffFly()">▶ Fly now</button></div>`;
+<div class="hdr-r"><span class="hdr-meta"><i></i>19 aircraft · 13 locations · VR ready</span><button class="hdr-link" onclick="go('hub')">Careers</button><button class="hdr-link" onclick="go('sim')">3D & VR lab</button><button class="btn hdr-fly" onclick="ffFly()">▶ Fly now</button></div>`;
   const pageTitles = Object.fromEntries(groups.flatMap(([, items]) => items.map(([p, , t]) => [p, t])));
   const setHeader = () => { const t = $('#hdrTitle'); if (!t) return; const b = document.querySelector(`nav button[data-page="${page}"]`); t.textContent = pageTitles[page] || (b ? b.textContent.trim() : 'First Flight'); };
   addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 8), { passive: true });
@@ -89,6 +89,13 @@
     ['airliner', 'Airliner', 'Twin jet', 490, 15, 'The First Flight twin-jet airliner. Fly it like a pro.'],
     ['jumbo', 'Jumbo 4-jet', 'Wide-body', 500, 12, 'Four engines, an upper deck and a lot of momentum.'],
     ['fighter', 'Strike fighter', 'Supersonic jet', 650, 160, 'Huge roll rate, afterburners and blistering speed.'],
+    ['interceptor', 'Interceptor', 'Twin-tail jet', 680, 175, 'Sleek single-seat fighter. The fastest thing in the hangar.'],
+    ['interceptor-desert', 'Interceptor (desert)', 'Twin-tail jet', 680, 175, 'The interceptor in a sand-and-brown desert scheme.'],
+    ['stealth', 'Stealth bomber', 'Flying wing', 480, 22, 'A huge flying wing: smooth, stately and slow to roll.'],
+    ['peregrine', 'Peregrine', 'Generated jet', 681, 170, 'Built by the jet generator: swept wings, twin canted fins, forest camo.'],
+    ['shrike', 'Shrike', 'Generated jet', 663, 140, 'A generated night-grey delta with canards and a single tall fin.'],
+    ['kestrel', 'Kestrel', 'Generated jet', 659, 170, 'A generated forward-swept jet with canards, in sea blue.'],
+    ['mystery', 'Mystery jet', 'New every flight', 600, 160, 'Rolls a brand-new jet fighter design every time you pick it.'],
   ];
   const WORLDS = [
     ['alpine', 'Alpine Lakes', 'Glacier lakes and a valley airfield'], ['coast', 'Pacific Coast', 'Cliffs, beaches and surf'],
@@ -141,7 +148,7 @@
   <div class="sp-copy">
     <span class="sp-kicker"><b>NEW</b> Sky Challenge update · 12-mission campaign</span>
     <h1>First Flight</h1>
-    <p class="sp-tag">Fly 12 aircraft over 13 hand-built worlds, from a red bridge at Golden Bay to an 8,800 m summit. Then step onto the ramp, into the cabin and up to the cockpit to see what a career in aviation really looks like.</p>
+    <p class="sp-tag">Fly 19 aircraft over 13 hand-built worlds, from a red bridge at Golden Bay to an 8,800 m summit. Then step onto the ramp, into the cabin and up to the cockpit to see what a career in aviation really looks like.</p>
     <div class="sp-cta">
       <button class="btn sp-play" onclick="ffFly()">▶ Fly now</button>
       <button class="btn sp-ghost" onclick="go('sim')">◎ Enter the 3D & VR lab</button>
@@ -158,7 +165,7 @@
 <div class="sp-body">
   <section class="sp-main">
     <div class="sp-features">
-      <article><span class="sp-ico">✈</span><b>12 aircraft</b><small>Ultralight to jumbo, biplane to afterburning fighter, each with its own handling and sound.</small></article>
+      <article><span class="sp-ico">✈</span><b>19 aircraft</b><small>Ultralight to jumbo, biplane to afterburning fighters and a stealth flying wing, each with its own handling and sound.</small></article>
       <article><span class="sp-ico">⛰</span><b>13 locations</b><small>Mountains, canyons, fjords, islands, cities and a bay with a 2 km suspension bridge.</small></article>
       <article><span class="sp-ico">◉</span><b>HD cockpit</b><small>Crisp, backlit gauges with metal bezels and glass reflections on high quality settings.</small></article>
       <article><span class="sp-ico">★</span><b>Campaign & challenges</b><small>12 missions to earn up to 36 stars, plus ring races, star hunts and landing challenges.</small></article>
@@ -193,8 +200,8 @@
 </section>
 
 <section class="sp-shelf" aria-label="Hangar">
-  <div class="sp-head"><h2 class="sp-h2">The hangar <span>12 aircraft</span></h2><span class="eyebrow">CHOOSE ONE TO FLY</span></div>
-  <div class="sp-row">${FLEET.map(([k, n, c, v, r, d]) => `<button class="ac-card${k === lastAc ? ' last' : ''}" onclick="ffFly('${k}')">${img('ac-' + k, n + ' in flight')}<span class="ac-body"><em>${c}</em><b>${n}</b><small>${d}</small><span class="ac-stats"><label>Speed${bar(v, 650)}</label><label>Agility${bar(r, 160)}</label></span></span>${k === lastAc ? '<span class="ac-flag">Last flown</span>' : ''}</button>`).join('')}</div>
+  <div class="sp-head"><h2 class="sp-h2">The hangar <span>19 aircraft</span></h2><span class="eyebrow">CHOOSE ONE TO FLY</span></div>
+  <div class="sp-row">${FLEET.map(([k, n, c, v, r, d]) => `<button class="ac-card${k === lastAc ? ' last' : ''}" onclick="ffFly('${k}')">${img('ac-' + k, n + ' in flight')}<span class="ac-body"><em>${c}</em><b>${n}</b><small>${d}</small><span class="ac-stats"><label>Speed${bar(v, 680)}</label><label>Agility${bar(r, 175)}</label></span></span>${k === lastAc ? '<span class="ac-flag">Last flown</span>' : ''}</button>`).join('')}</div>
 </section>
 
 <section class="sp-shelf" aria-label="Locations">
@@ -214,7 +221,7 @@
 </div>
 <div class="pillars">
   <article class="card image-card">${img('ramp-agent', 'A ramp service view with a belt loader at an open cargo door')}<div class="image-card-body"><span class="num">01 / CAREERS & NEW HIRES</span><h3>Plan your aviation career</h3><p>Six entry-level roles, nine experienced paths, a 90-day new-hire plan, a Day-1 agenda, practical tools and a full aviation maintenance center.</p><button class="text-btn" onclick="go('hub')">Open the hub →</button> <button class="text-btn" onclick="go('mx')">Maintenance center →</button></div></article>
-  <article class="card image-card">${img('lab-hangar', 'An aircraft in the First Flight 3D hangar')}<div class="image-card-body"><span class="num">02 / XR TRAINING LAB</span><h3>Practice in 3D and VR</h3><p>Walk the ramp and collect FOD, find cabin safety equipment, explore aircraft systems, and fly 13 locations in 12 aircraft with a campaign, ring races and landing challenges.</p><button class="text-btn" onclick="go('sim')">Enter the lab →</button></div></article>
+  <article class="card image-card">${img('lab-hangar', 'An aircraft in the First Flight 3D hangar')}<div class="image-card-body"><span class="num">02 / XR TRAINING LAB</span><h3>Practice in 3D and VR</h3><p>Walk the ramp and collect FOD, find cabin safety equipment, explore aircraft systems, and fly 13 locations in 19 aircraft with a campaign, ring races and landing challenges.</p><button class="text-btn" onclick="go('sim')">Enter the lab →</button></div></article>
   <article class="card image-card">${img('cockpit', 'The instrument panel of a training airplane cockpit')}<div class="image-card-body"><span class="num">03 / PILOT ACADEMY</span><h3>Keep your pilot dream flying</h3><p>Ground-school chapters, courses, flashcards, sample tests and an aviation encyclopedia for future pilots.</p><button class="text-btn" onclick="go('learn')">Open the academy →</button></div></article>
 </div>`;
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) slideTimer = setInterval(() => { const h = document.querySelector('.sp-hero'); if (!h) return clearInterval(slideTimer); ffSlide(+h.dataset.slide + 1); }, 6500);
@@ -449,7 +456,7 @@ ${k === 'mxlog' ? `<div class="note"><strong>Why this log matters</strong><p>${e
     ['walkaround', 'Preflight walkaround', 'Eight learning stations around a training airplane.', 'lab-walkaround'],
     ['ramp', 'Ramp & cargo safety', 'Walk Stand 7, pick up FOD, see danger zones and solve six scenarios.', 'ramp-agent'],
     ['cabin', 'Cabin safety & appearance', 'Clear the cabin, locate safety equipment and handle cabin scenarios.', 'cabin-cleaner'],
-    ['flight', 'Fly & Sky Challenge', 'Training missions, ring races, star hunts and landing challenges in 12 aircraft over 13 locations, plus a 12-mission campaign.', 'lab-flight'],
+    ['flight', 'Fly & Sky Challenge', 'Training missions, ring races, star hunts and landing challenges in 19 aircraft over 13 locations, plus a 12-mission campaign.', 'lab-flight'],
   ];
   function labProgress() {
     const p = xr();

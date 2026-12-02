@@ -359,6 +359,7 @@ export function buildCraft(spec) {
 
   // ---------------------------------------------------------------- landing gear
   const gh = spec.gear?.h || 1.5;
+  const beforeGear = root.children.length;
   if (spec.gear) {
     const hubMat = new THREE.MeshStandardMaterial({ color: 0xb9bfc3, metalness: 0.9, roughness: 0.3 });
     const wheel = (x, y, z, rad, wdt = rad * 0.6) => {
@@ -378,6 +379,8 @@ export function buildCraft(spec) {
       rod(root, [0, -r * 0.5, nzz], [0, -gh + wr * 0.8, nzz], wr * 0.22, metal); wheel(0, -gh + wr * 0.8, nzz, wr * 0.8);
     }
   }
+
+  root.children.slice(beforeGear).forEach(o => (o.userData.gearPart = true)); // kept under drop-in models that have no wheels
 
   // ultralight: tail boom
   if (spec.boom) rod(root, [0, spec.boom.y, spec.boom.z0], [0, spec.boom.y, spec.boom.z1], spec.boom.r, metal);
@@ -405,6 +408,34 @@ export function buildCraft(spec) {
     const hd = mesh(new THREE.SphereGeometry(0.13 * k, 16, 12), helmet, root, { cast: false }); hd.position.set(0, py + 0.05 * k, pz);
     const vis = mesh(new THREE.SphereGeometry(0.135 * k, 14, 8, -0.9, 1.8, 1.1, 0.75), new THREE.MeshStandardMaterial({ color: 0x14181c, metalness: 0.6, roughness: 0.1 }), root, { cast: false });
     vis.position.set(0, py + 0.05 * k, pz); vis.rotation.y = Math.PI;
+  }
+  if (D.intakes) { // engine air intakes: boxy side ducts or a chin scoop, with dark mouths
+    const ik = D.intakes, il = ik.len || len * 0.3;
+    const duct = PAINT(L.base || '#8f979e', { roughness: (FINISH[L.finish] || FINISH.satin).rough });
+    const mouth = new THREE.MeshStandardMaterial({ color: 0x0d0f11, roughness: 0.9 });
+    const sides = ik.type === 'belly' ? [[0, -r * 0.82, r * 1.0, r * 0.55]] : [[-r * 0.92, -r * 0.18, r * 0.5, r * 0.75], [r * 0.92, -r * 0.18, r * 0.5, r * 0.75]];
+    for (const [x, y, w, h] of sides) {
+      const d = mesh(new THREE.BoxGeometry(w, h, il), duct, root); d.position.set(x, y, ik.z + il / 2);
+      const m = mesh(new THREE.PlaneGeometry(w * 0.86, h * 0.8), mouth, root, { cast: false }); m.position.set(x, y, ik.z - 0.01); m.rotation.y = Math.PI;
+    }
+  }
+  const tipOf = (w, side) => new THREE.Vector3(side * w.span, (w.y || 0) + (w.dihedral || 0), (w.z || 0) + (w.sweep || 0));
+  if (D.tipMissiles && spec.wing) { // wingtip missiles: white body, dark nose, four small fins
+    const body = new THREE.MeshStandardMaterial({ color: 0xe8e9e6, roughness: 0.45 }), nose = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.4 });
+    for (const side of [-1, 1]) {
+      const t = tipOf(spec.wing, side), ml = Math.max(2.4, spec.wing.tip * 1.6);
+      const m = mesh(new THREE.CylinderGeometry(0.07, 0.07, ml, 10).rotateX(Math.PI / 2), body, root); m.position.set(t.x + side * 0.08, t.y, t.z + spec.wing.tip * 0.4);
+      const n = mesh(new THREE.ConeGeometry(0.07, 0.3, 10).rotateX(-Math.PI / 2), nose, root); n.position.set(t.x + side * 0.08, t.y, t.z + spec.wing.tip * 0.4 - ml / 2 - 0.15);
+      for (const a of [0, Math.PI / 2]) { const f = mesh(new THREE.BoxGeometry(0.36, 0.015, 0.25).rotateZ(a), body, root); f.position.set(t.x + side * 0.08, t.y, t.z + spec.wing.tip * 0.4 + ml / 2 - 0.2); }
+    }
+  }
+  if (D.tanks && spec.wing) { // under-wing drop tanks on pylons
+    const tank = PAINT(L.belly || L.base || '#aab2b7', { roughness: 0.6 });
+    for (const side of [-1, 1]) {
+      const w = spec.wing, f = 0.45, x = side * ((w.x0 ?? 0.4) + f * (w.span - (w.x0 ?? 0.4))), z = (w.z || 0) + f * (w.sweep || 0) + (w.root + (w.tip - w.root) * f) * 0.4, y = (w.y || 0) + f * (w.dihedral || 0) - 0.55;
+      const tk = mesh(lathe([[0, 0], [0.18, 0.5], [0.24, 1.2], [0.22, 2.4], [0.12, 3.0], [0, 3.2]], 16), tank, root); tk.rotation.x = Math.PI / 2; tk.position.set(x, y, z - 1.6);
+      const py = mesh(new THREE.BoxGeometry(0.06, 0.35, 0.9), tank, root); py.position.set(x, y + 0.3, z);
+    }
   }
   if (D.landingLight) for (const [x, y, z] of D.landingLight) {
     const ll = mesh(new THREE.CircleGeometry(0.07 + r * 0.02, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 0.6, roughness: 0.1 }), root, { cast: false });

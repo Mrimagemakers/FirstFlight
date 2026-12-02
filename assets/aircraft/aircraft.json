@@ -70,5 +70,29 @@
     "nose": "-z",
     "nativeTransform": true,
     "credit": "First Flight original aircraft"
+  },
+  "interceptor": {
+    "file": "interceptor.glb",
+    "nose": "+z",
+    "length": 19,
+    "keepGear": true,
+    "credit": "Fighter Jet Low Poly (FA_N26) by Raptor3D, Unity Asset Store",
+    "y": 1.0
+  },
+  "interceptor-desert": {
+    "file": "interceptor-desert.glb",
+    "nose": "+z",
+    "length": 19,
+    "keepGear": true,
+    "credit": "Fighter Jet Low Poly (FA_N26) by Raptor3D, Unity Asset Store",
+    "y": 1.0
+  },
+  "stealth": {
+    "file": "stealth.glb",
+    "nose": "+z",
+    "length": 21,
+    "keepGear": true,
+    "credit": "Stealth Bomber by Hessburg, Unity Asset Store",
+    "y": 1.9
   }
 }

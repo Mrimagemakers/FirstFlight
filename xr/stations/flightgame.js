@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { noise2, rand } from '../util.js';
 import { buildAirliner } from '../models/airliner.js';
 import { buildCraft, CRAFT_SPECS } from '../models/craft.js';
+import { fighterSpec, fighterPhysics, FIGHTER_SEEDS, STEALTH_SPEC } from '../models/fighters.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -43,7 +44,26 @@ export const AIRCRAFT = {
   biplane: { name: 'Stunt biplane', blurb: 'A tiny aerobatic biplane that rolls almost instantly. Smoke on!', model: 'craft', roll: 150, pitch: 20, base: 70, thr: 110, vmin: 50, vmax: 180, stall: 52, vsK: 2200, maxBank: 88, maxPitch: 40, ring: 0.8, chase: 10, eye: [0, 0.65, 0.25], smoke: true, smokeAt: [0, -0.1, 3] },
   ultralight: { name: 'Ultralight', blurb: 'Low and slow with a pusher prop and a huge view. Perfect for sightseeing.', model: 'craft', roll: 30, pitch: 10, base: 30, thr: 32, vmin: 22, vmax: 65, stall: 24, vsK: 700, maxBank: 40, maxPitch: 20, ring: 0.8, chase: 9, eye: [0, 0.38, -0.75] },
   airliner: { name: 'Airliner', blurb: 'The First Flight twin-jet airliner. Smooth, heavy and stable: fly it like a pro.', model: 'jet', scale: 1, accent: '#0f3d5c', accent2: '#c9964f', title: 'FIRST FLIGHT', roll: 15, pitch: 5, base: 140, thr: 330, vmin: 125, vmax: 490, stall: 128, vsK: 2600, maxBank: 35, maxPitch: 16, ring: 2.1, chase: 70, eye: [0, 2.6, -17.6], contrail: true },
+  interceptor: { name: 'Interceptor', blurb: 'A sleek single-seat jet fighter with a bubble canopy. Very fast, very sharp, afterburner on tap.', model: 'craft', roll: 175, pitch: 24, base: 210, thr: 470, vmin: 150, vmax: 680, stall: 140, vsK: 6500, maxBank: 88, maxPitch: 45, ring: 2.0, chase: 26, eye: [0, 1.05, -5.0], contrail: true, trail: [0, 0, 9.6], afterburner: true },
+  'interceptor-desert': { name: 'Interceptor (desert)', blurb: 'The interceptor in a sand-and-brown desert scheme.', model: 'craft', roll: 175, pitch: 24, base: 210, thr: 470, vmin: 150, vmax: 680, stall: 140, vsK: 6500, maxBank: 88, maxPitch: 45, ring: 2.0, chase: 26, eye: [0, 1.05, -5.0], contrail: true, trail: [0, 0, 9.6], afterburner: true },
+  stealth: { name: 'Stealth bomber', blurb: 'A huge flying wing. Smooth and stately, with long range and a slow roll: plan ahead.', model: 'craft', roll: 22, pitch: 6, base: 160, thr: 300, vmin: 135, vmax: 480, stall: 130, vsK: 2600, maxBank: 45, maxPitch: 20, ring: 2.3, chase: 70, eye: [0, 1.6, -9.5], contrail: true, trail: [3, 0.3, 6], heavy: true },
 };
+
+// Generated jets: each is a fixed seed from the random fighter generator (see models/fighters.js).
+const GENERATED = {
+  peregrine: ['Peregrine', 'A generated jet fighter: light, quick and eager in the turn.'],
+  shrike: ['Shrike', 'A generated jet fighter with its own wing and tail layout.'],
+  kestrel: ['Kestrel', 'A generated jet fighter: a third design from the same family.'],
+};
+for (const [k, [name, blurb]] of Object.entries(GENERATED)) {
+  CRAFT_SPECS[k] = fighterSpec(FIGHTER_SEEDS[k], k);
+  AIRCRAFT[k] = fighterPhysics(CRAFT_SPECS[k], name, blurb);
+}
+/** "Mystery jet": a new random design each time it is chosen. */
+AIRCRAFT.mystery = { ...fighterPhysics(fighterSpec(1, 'mystery'), 'Mystery jet', 'Rolls a brand-new jet fighter design every time you pick it.'), mystery: true };
+CRAFT_SPECS.interceptor = fighterSpec(101, 'interceptor');
+CRAFT_SPECS['interceptor-desert'] = fighterSpec(101, 'interceptor-desert');
+CRAFT_SPECS.stealth = STEALTH_SPEC;
 
 // ------------------------------------------------------------------ new places to fly
 export const EXTRA_REGIONS = {
@@ -276,6 +296,13 @@ export class SkyGame {
     st.trainer.root.visible = !jet && !craft;
     if (!jet && !craft) st.trainer.setLivery?.(a.livery);
     for (const [k, m] of Object.entries(this.models)) m.visible = k === st.aircraft;
+    if (a.mystery) { // a fresh design every pick
+      if (this.models.mystery) { st.plane.remove(this.models.mystery); delete this.models.mystery; }
+      const seed = 1000 + Math.floor(Math.random() * 1e6);
+      CRAFT_SPECS.mystery = fighterSpec(seed, 'mystery');
+      Object.assign(a, fighterPhysics(CRAFT_SPECS.mystery, 'Mystery jet', a.blurb), { mystery: true });
+      this.lab?.ui?.toast?.(`Mystery jet #${seed}`, 'good');
+    }
     if (craft && !this.models[st.aircraft]) {
       const m = buildCraft(CRAFT_SPECS[st.aircraft]);
       st.plane.add(m);
@@ -304,9 +331,10 @@ export class SkyGame {
 
   /** The built-in model for the current aircraft (the shared trainer for the light aircraft). */
   builtIn(key = this.st.aircraft) { return this.models[key] || this.st.trainer.root; }
-  hideBuiltIn(hide) {
+  hideBuiltIn(hide, keepGear = this.custom?.[this.st.aircraft]?.userData.keepGear) {
     const setExteriorVisibility = o => {
       if (o === this.st.cockpit) return;
+      if (hide && keepGear && o.userData.gearPart) return; // the drop-in model has no wheels: keep ours
       if (o.isMesh) {
         if (hide && o.userData.prevVis === undefined) { o.userData.prevVis = o.visible; o.visible = false; }
         else if (!hide && o.userData.prevVis !== undefined) { o.visible = o.userData.prevVis; delete o.userData.prevVis; }
@@ -354,7 +382,7 @@ export class SkyGame {
         if (exhaustGlow) glows.push(o);
         if (/prop|rotor|fan|blade/i.test(o.name) && !o.isMesh && o.children.length) props.push(o);
       });
-      Object.assign(holder.userData, { props, propDiscs, surfaces, glows, spinAxis: e.spinAxis || 'z' });
+      Object.assign(holder.userData, { props, propDiscs, surfaces, glows, spinAxis: e.spinAxis || 'z', keepGear: !!e.keepGear });
       this.st.plane.add(holder);
       this.custom[key] = holder;
       holder.visible = this.st.aircraft === key;

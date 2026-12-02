@@ -33,6 +33,7 @@ Options:
 | `y`, `z` | Nudge the model up or forward (metres) if it doesn't sit right on its wheels. |
 | `spinAxis` | Axis that nodes named prop / rotor / fan / blade spin around (`x`, `y` or `z`). |
 | `nativeTransform` | Used by the included First Flight exports, which are already sized and positioned in the game's flight coordinates. Omit for other models to use automatic fitting. |
+| `keepGear` | Keep the built-in landing gear visible under the model (for models that have no wheels of their own). Pair it with `y` to lift the model clear of the wheels. |
 | `credit` | Author and licence, shown in the browser console. Also add it to the About screen for CC-BY models. |
 
 The game sizes the model to the built-in aircraft and seats it on the landing gear. If a file is missing or
