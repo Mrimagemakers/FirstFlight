@@ -1,4 +1,5 @@
 // Station 05: flight practice over six realistic regions, seen from a detailed trainer cockpit.
+import { pilot, rankOf } from '../rank.js';
 import * as THREE from 'three';
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
@@ -38,7 +39,7 @@ export class FlightStation {
     this.xrLocomotion = 'none';
     this.keys = new Set();
     this.touch = {};
-    this.view = 'cockpit';
+    this.view = (() => { try { return localStorage.getItem('ff-view') || 'cockpit'; } catch { return 'cockpit'; } })(); // 'cockpit' = 1st person, 'chase' = 3rd person
     this.mission = 0;
   }
 
@@ -707,7 +708,8 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   }
 
   setView(v) {
-    this.view = v;
+    this.view = v; this.vrChase = null;
+    try { localStorage.setItem('ff-view', v); } catch { /* storage blocked */ }
     const lab = this.lab;
     if (v === 'cockpit') { lab.controls.setCockpit({ fov: 68, limits: [2.2, 1.0] }); this.cockpit.visible = !this.game || this.game.ac.model === 'trainer'; }
     else { lab.controls.setCockpit({ fov: 55, limits: [3.1, 0.7] }); this.cockpit.visible = false; this.chasePos = null; }
@@ -765,7 +767,9 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const common = [
       { label: `Aircraft: ${g.ac.name} ▸`, onClick: nextAc },
       { label: `Location: ${REGIONS[this.region].name} ▸`, onClick: nextRegion },
-      { label: this.view === 'cockpit' ? 'Outside view' : (g.ac.model === 'trainer' ? 'Cockpit view' : 'Pilot view'), onClick: () => this.toggleView() },
+      { label: '👁 1st person', on: this.view === 'cockpit', onClick: () => { this.setView('cockpit'); this.panel(); } },
+      { label: '🎥 3rd person', on: this.view === 'chase', onClick: () => { this.setView('chase'); this.panel(); } },
+      { label: xr ? 'Exit VR' : '🥽 VR', on: xr, onClick: () => { const v = document.getElementById('vrBtn'); if (!v || v.disabled) lab.ui.toast(v?.title || 'Open this page in a VR headset browser to fly in VR.'); else v.click(); } },
       ...(g.ac.smoke ? [{ label: g.smokeOn ? 'Smoke off' : 'Smoke on', on: g.smokeOn, onClick: () => { g.smokeOn = !g.smokeOn; this.panel(); } }] : []),
       { label: this.sound ? 'Engine sound off' : 'Engine sound on', onClick: () => { this.sound = !this.sound; if (this.sound) { this.startAudio(); } if (this.audio) this.audio.gain.gain.setTargetAtTime(this.sound && this.running ? 0.05 : 0, this.audio.ctx.currentTime, 0.2); this.panel(); } },
       ...(xr ? [{ label: 'Recenter seat', onClick: () => (this.recenter = true) }] : []),
@@ -827,7 +831,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
         { label: '🛬 Landing challenge', onClick: () => g.start('landing') },
         ...common,
       ],
-      progress: { value: done.filter(i => i < 4).length, max: 4, label: `${done.filter(i => i < 4).length} of 4 flight missions earned` },
+      progress: { value: done.filter(i => i < 4).length, max: 4, label: `${done.filter(i => i < 4).length} of 4 flight missions earned` + (() => { const p = pilot(), r = rankOf(p.xp); return ` · ${r.badge} ${r.name}, ${p.xp.toLocaleString()} XP`; })() },
       foot: 'Educational exploration only. No flight-training credit. Learn real procedures with a qualified instructor and your aircraft’s approved handbook.',
     });
   }
@@ -1096,7 +1100,15 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     // camera
     const q = this.plane.quaternion;
     const eyeWorld = this.eye.clone().applyQuaternion(q).add(this.plane.position);
-    if (lab.renderer.xr.isPresenting) {
+    if (lab.renderer.xr.isPresenting && this.view === 'chase') {
+      // 3rd person in VR: ride behind the aircraft. The view follows its heading only (no roll or pitch), which is far kinder to the stomach.
+      const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (90 - s.heading) * Math.PI / 180);
+      const D = this.game?.ac.chase || 14, target = this.plane.position.clone().add(new THREE.Vector3(0, D * 0.18 - 1.4, D * 0.9).applyQuaternion(yawQ));
+      if (!this.vrChase) this.vrChase = target.clone();
+      this.vrChase.lerp(target, 1 - Math.exp(-dt * 3));
+      lab.rig.position.copy(this.vrChase); lab.rig.quaternion.copy(yawQ);
+      this.recenter = false; this.cockpit.visible = false;
+    } else if (lab.renderer.xr.isPresenting) {
       // seated: put the floor of the play space under the pilot's eyes
       lab.rig.position.copy(eyeWorld).add(new THREE.Vector3(0, -1.15, 0).applyQuaternion(q));
       lab.rig.quaternion.copy(q);

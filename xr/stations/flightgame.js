@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { noise2, rand } from '../util.js';
 import { buildAirliner } from '../models/airliner.js';
 import { buildCraft, CRAFT_SPECS } from '../models/craft.js';
+import { record as recordFlight } from '../rank.js';
 import { fighterSpec, fighterPhysics, FIGHTER_SEEDS, STEALTH_SPEC } from '../models/fighters.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -465,6 +466,7 @@ export class SkyGame {
     for (let i = 1; i < this.ringPath.length; i++) L += this.ringPath[i].distanceTo(this.ringPath[i - 1]);
     const cruise = (this.ac.base + this.ac.thr * 0.8) * 0.5144;
     this.par = L / cruise;
+    try { const P = JSON.parse(localStorage.getItem('ff-par') || '{}'); P[`race:${this.course}:${this.st.aircraft}`] = +this.par.toFixed(1); localStorage.setItem('ff-par', JSON.stringify(P)); } catch { /* storage blocked */ } // lets offline AI rivals fly realistic times
   }
 
   paintRings() { this.rings.forEach((r, i) => (r.material = i < this.next ? this.ringMats.done : i === this.next ? this.ringMats.next : this.ringMats.later)); }
@@ -489,10 +491,11 @@ export class SkyGame {
 
   chime(kind = 'good') { try { this.lab.audio?.click?.(kind); } catch { /* audio unavailable */ } }
 
-  finish(text, record) {
+  finish(text, record, res) {
+    let newStars = 0;
     if (this.campaign != null) {
       const n = this.outcome?.stars || 0, all = campaignStars(), prev = all[this.campaign] || 0;
-      if (n > prev) { all[this.campaign] = n; saveCampaign(all); }
+      if (n > prev) { all[this.campaign] = n; saveCampaign(all); newStars = n - prev; }
       text += ` · Campaign: ${'★'.repeat(n)}${'☆'.repeat(3 - n)}${n ? '' : ' (not passed)'}`;
     }
     this.outcome = null;
@@ -500,6 +503,12 @@ export class SkyGame {
     this.st.running = false;
     if (this.st.audio) this.st.audio.gain.gain.setTargetAtTime(0, this.st.audio.ctx.currentTime, 0.3);
     if (record) { this.best[record.key] = record.value; saveBest(this.best); }
+    if (res) { // pilot XP and rank (see rank.js); the hub's leaderboard shares them
+      const r = recordFlight({ ...res, newCampaignStars: newStars });
+      text += ` · +${r.xp} XP`;
+      if (r.rankUp) setTimeout(() => this.lab.ui.toast(`Promoted! You are now ${r.rank.name} ${r.rank.badge}`, 'good'), 2600);
+      this.result = text;
+    }
     this.lab.ui.toast(text, 'good');
     this.buzz(0.9, 220);
     this.st.panel();
@@ -578,7 +587,7 @@ export class SkyGame {
             const medal = t <= this.par * 1.08 ? 'Gold' : t <= this.par * 1.3 ? 'Silver' : t <= this.par * 1.6 ? 'Bronze' : null;
             const rec = !prev || t < prev;
             this.outcome = { stars: medal === 'Gold' ? 3 : medal === 'Silver' ? 2 : 1 };
-            this.finish(`Finished in ${fmt(t)}${medal ? ' · ' + medal + ' medal' : ''}${rec ? ' · New best!' : ' · Best ' + fmt(prev)}`, rec ? { key, value: +t.toFixed(2) } : null);
+            this.finish(`Finished in ${fmt(t)}${medal ? ' · ' + medal + ' medal' : ''}${rec ? ' · New best!' : ' · Best ' + fmt(prev)}`, rec ? { key, value: +t.toFixed(2) } : null, { key, value: +t.toFixed(2), mode: 'race', medal });
             return;
           } else lab.ui.toast(`Ring ${this.next} of ${this.rings.length}`, 'good');
         }
@@ -602,7 +611,7 @@ export class SkyGame {
         const rec = !prev || total > prev;
         const got = 24 - this.stars.length;
         this.outcome = { stars: got >= 24 ? 3 : got >= 16 ? 2 : got >= 8 ? 1 : 0 };
-        this.finish(`${24 - this.stars.length} stars · ${total} points${rec ? ' · New best!' : ' · Best ' + prev}`, rec ? { key, value: total } : null);
+        this.finish(`${24 - this.stars.length} stars · ${total} points${rec ? ' · New best!' : ' · Best ' + prev}`, rec ? { key, value: total } : null, { key, value: total, mode: 'stars' });
         return;
       }
     } else if (this.mode === 'landing') {
@@ -614,7 +623,7 @@ export class SkyGame {
           const key = `landing:${st.aircraft}`, prev = this.best[key], L = this.landed;
           const rec = !prev || L.score > prev;
           this.outcome = { stars: L.score >= 85 ? 3 : L.score >= 70 ? 2 : L.score >= 45 ? 1 : 0 };
-          this.finish(`Landed ${L.zone} · ${L.vs} ft/min · ${L.cl} m off centre · ${L.score} points${rec ? ' · New best!' : ''}`, rec ? { key, value: L.score } : null);
+          this.finish(`Landed ${L.zone} · ${L.vs} ft/min · ${L.cl} m off centre · ${L.score} points${rec ? ' · New best!' : ''}`, rec ? { key, value: L.score } : null, { key, value: L.score, mode: 'landing' });
           s.speed = 0;
           return;
         }

@@ -25,3 +25,10 @@ A Progressive Web App built on Three.js and WebXR, published by PenGame Publishi
 * `store/`: listing text, store art, trailer and the publishing guide (`store/BUILD.md`).
 * `tools/`: texture generator, service-worker builder, and the still and trailer capture scripts.
 * `reference/`: your original inspiration screenshots, with the price removed. Keep these out of the app and the store listing; they show another company's product.
+
+
+## Views, ranks and leaderboards
+
+- **Views:** 1st person (pilot seat), 3rd person (chase camera) and VR, from the flight panel or the C key. In VR, 3rd person rides behind the aircraft and turns only with its heading, for comfort.
+- **Ranks:** finishing races, star hunts and landings earns XP (`xr/rank.js`); eleven ranks from Cadet to Sky Legend.
+- **Leaderboards** (`xr/leaderboard.js`, the hub's *Leaderboard & ranks* page) use, in order: a global server if `index.html` names one in `<meta name="ff-leaderboard" content="https://…">` (deploy `server/leaderboard-worker.js` to Cloudflare Workers + D1, steps in the file); the Claude artifact's shared database when opened as an artifact; otherwise this device against AI rival pilots marked "AI".

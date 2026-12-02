@@ -34,7 +34,7 @@
 
   // ---------------------------------------------------------------- navigation (grouped)
   const groups = [
-    ['Start here', [['home', '◈', 'Welcome'], ['hub', '✦', 'Careers & new-hire hub']]],
+    ['Start here', [['home', '◈', 'Welcome'], ['leaderboard', '♛', 'Leaderboard & ranks'], ['hub', '✦', 'Careers & new-hire hub']]],
     ['Careers & new hires', [['new', '→', 'I’m new to aviation'], ['experienced', '★', 'I have experience'], ['paths', '⇡', 'Career paths'], ['onboarding', '◷', 'First 90 days & Day 1'], ['tools', '▦', 'Practical tools'], ['scenarios', '?', 'Orientation scenarios'], ['learning', '▶', 'Videos & resources'], ['jobs', '⌕', 'Job search']]],
     ['XR training lab', [['sim', '◎', '3D & VR training lab'], ['ar', '⧉', 'AR aircraft explorer']]],
     ['Pilot academy', [['learn', '▤', 'Pilot handbook'], ['courses', '▤', 'Courses'], ['tutorials', '▷', 'Tutorials'], ['study', '◇', 'Study desk'], ['quiz', '◎', 'Knowledge check'], ['worlds', '◉', 'Flying environments'], ['hangars', '⌂', 'Hangar collection'], ['career', '◈', 'Pilot career prep'], ['encyclopedia', '▥', 'Encyclopedia'], ['resources', '▧', 'Resource library']]],
@@ -54,7 +54,7 @@
   $('aside').insertAdjacentHTML('afterbegin', '<button class="menu-btn" aria-label="Open navigation" onclick="document.body.classList.toggle(\'nav-open\')">☰</button>');
   $('footer').innerHTML = `<div class="ft-top">
   <div class="ft-brand"><b>↗ FIRST FLIGHT</b><p>Aviation careers, new-hire learning and a 3D & VR flight game, free in your browser.</p><button class="btn hdr-fly" onclick="ffFly()">▶ Fly now</button></div>
-  <nav class="ft-col" aria-label="Play"><h4>Play</h4><button onclick="ffFly()">Free flight</button><button onclick="ffCampaign()">Campaign</button><button onclick="go('sim')">3D & VR lab</button><button onclick="go('ar')">AR aircraft explorer</button></nav>
+  <nav class="ft-col" aria-label="Play"><h4>Play</h4><button onclick="ffFly()">Free flight</button><button onclick="ffCampaign()">Campaign</button><button onclick="go('leaderboard')">Leaderboard & ranks</button><button onclick="go('sim')">3D & VR lab</button><button onclick="go('ar')">AR aircraft explorer</button></nav>
   <nav class="ft-col" aria-label="Careers"><h4>Careers</h4><button onclick="go('new')">New to aviation</button><button onclick="go('paths')">Career paths</button><button onclick="go('onboarding')">First 90 days</button><button onclick="go('jobs')">Job search</button></nav>
   <nav class="ft-col" aria-label="Academy"><h4>Academy</h4><button onclick="go('learn')">Pilot handbook</button><button onclick="go('courses')">Courses</button><button onclick="go('quiz')">Knowledge check</button><button onclick="go('encyclopedia')">Encyclopedia</button></nav>
   <div class="ft-col"><h4>Plays on</h4><ul class="ft-plat"><li>Desktop browsers</li><li>Phones & tablets</li><li>WebXR VR & AR headsets</li><li>Phone VR viewers</li><li>Smart glasses</li><li>Xbox, PlayStation & Switch pads</li><li>Flight sticks, yokes & pedals</li></ul></div>
@@ -526,8 +526,64 @@ ${k === 'mxlog' ? `<div class="note"><strong>Why this log matters</strong><p>${e
     $('#view').insertAdjacentHTML('beforeend', `<div class="note"><strong>Careers & new-hire resources</strong><p>For FAA, IATA, OSHA and NATA resources for ramp, cargo, cabin and maintenance roles, see <button class="text-btn" onclick="go('learning')">Videos & resources</button> in the careers hub.</p></div>`);
   };
 
+  // ---------------------------------------------------------------- leaderboard & ranks
+  const COURSE_NAMES = { valley: 'Valley run', circuit: 'Airport circuit', turn: 'Heading 120 tour', canyon: 'Low-level dash' };
+  const lb = { tab: 'xp', course: 'valley', ac: '' };
+  const fmtTime = t => { const m = Math.floor(t / 60), s = (t % 60).toFixed(2).padStart(5, '0'); return m ? `${m}:${s}` : `${s} s`; };
+  function leaderboardPage() {
+    Promise.all([import('./xr/rank.js'), import('./xr/leaderboard.js')]).then(([R, L]) => drawLeaderboard(R, L)).catch(() => { $('#view').innerHTML = '<div class="note"><p>The leaderboard could not load here.</p></div>'; });
+    $('#view').innerHTML = '<section class="lb"><p class="lb-wait">Loading your pilot record…</p></section>';
+  }
+  async function drawLeaderboard(R, L) {
+    if (page !== 'leaderboard') return;
+    const p = R.pilot(), rk = R.rankOf(p.xp);
+    const acKeys = FLEET.map(f => f[0]).filter(k => k !== 'mystery');
+    if (!lb.ac) lb.ac = Object.keys(p.bests).map(k => k.split(':').pop()).find(k => acKeys.includes(k)) || 'trainer';
+    const acName = k => (FLEET.find(f => f[0] === k) || [k, k])[1];
+    const key = lb.tab === 'xp' ? 'xp' : lb.tab === 'race' ? `race:${lb.course}:${lb.ac}` : `${lb.tab}:${lb.ac}`;
+    const tabs = [['xp', 'Pilot ranking'], ['race', 'Ring races'], ['stars', 'Star hunts'], ['landing', 'Landings']];
+    $('#view').innerHTML = `<section class="lb">
+  <div class="lb-head"><div><p class="eyebrow">LEADERBOARD & RANKS</p><h1>Climb from Cadet to Sky Legend</h1><p>Every race, star hunt and landing earns XP. Better results earn more, and personal bests and new campaign stars add a bonus.</p></div><button class="btn gold" onclick="ffFly()">▶ Fly to earn XP</button></div>
+  <div class="lb-grid">
+    <article class="lb-card">
+      <div class="lb-badge">${esc(rk.badge)}</div>
+      <p class="lb-rank">${esc(rk.name)}</p>
+      <label class="lb-call">Callsign <input id="lbCall" maxlength="18" value="${esc(p.callsign)}"><button class="btn" id="lbCallSave">Save</button></label>
+      <div class="lb-xp"><span style="width:${Math.round(rk.progress * 100)}%"></span></div>
+      <p class="lb-xpline"><b>${p.xp.toLocaleString()} XP</b>${rk.next ? ` · ${(rk.next.xp - p.xp).toLocaleString()} to ${esc(rk.next.name)}` : ' · top rank'}</p>
+      <p class="lb-small">${p.flights} challenge${p.flights === 1 ? '' : 's'} flown · ${Object.keys(p.bests).length} personal best${Object.keys(p.bests).length === 1 ? '' : 's'}</p>
+      <ol class="lb-ladder">${R.RANKS.map((r, i) => `<li class="${i === rk.index ? 'on' : i < rk.index ? 'done' : ''}"><i>${esc(r.badge)}</i>${esc(r.name)}<small>${r.xp.toLocaleString()} XP</small></li>`).join('')}</ol>
+    </article>
+    <article class="lb-board">
+      <div class="lb-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${lb.tab === k}" data-tab="${k}">${t}</button>`).join('')}</div>
+      ${lb.tab === 'xp' ? '' : `<div class="lb-filters">${lb.tab === 'race' ? `<select id="lbCourse" aria-label="Course">${Object.entries(COURSE_NAMES).map(([k, n]) => `<option value="${k}"${k === lb.course ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}<select id="lbAc" aria-label="Aircraft">${acKeys.map(k => `<option value="${k}"${k === lb.ac ? ' selected' : ''}>${esc(acName(k))}</option>`).join('')}</select></div>`}
+      <div id="lbTable"><p class="lb-wait">Loading the board…</p></div>
+      <p class="lb-src" id="lbSrc"></p>
+    </article>
+  </div></section>`;
+    $('#lbCallSave').onclick = async () => { R.setCallsign($('#lbCall').value); const q = R.pilot(); q.dirty = true; try { localStorage.setItem('ff-pilot', JSON.stringify(q)); } catch { /* ignore */ } await L.sync(); flash('Callsign saved'); drawLeaderboard(R, L); };
+    document.querySelectorAll('.lb-tabs button').forEach(b => (b.onclick = () => { lb.tab = b.dataset.tab; drawLeaderboard(R, L); }));
+    const cs = $('#lbCourse'), as = $('#lbAc');
+    if (cs) cs.onchange = () => { lb.course = cs.value; drawLeaderboard(R, L); };
+    if (as) as.onchange = () => { lb.ac = as.value; drawLeaderboard(R, L); };
+    const b = await L.sync();
+    let rows; try { rows = await b.top(key, 50); } catch { rows = null; }
+    if (page !== 'leaderboard' || !$('#lbTable')) return;
+    const info = key === 'xp' ? null : R.boardInfo(key);
+    const val = v => key === 'xp' ? `${v.toLocaleString()} XP` : info.mode === 'race' ? fmtTime(v) : `${v.toLocaleString()} pts`;
+    $('#lbTable').innerHTML = !rows ? '<p class="lb-wait">The board is offline right now. Your records are safe on this device.</p>'
+      : !rows.length ? '<p class="lb-wait">No times on this board yet. Fly it and be the first!</p>'
+      : `<table class="lb-table"><thead><tr><th>#</th><th>Pilot</th><th>Rank</th><th>${key === 'xp' ? 'XP' : info.mode === 'race' ? 'Best time' : 'Best score'}</th></tr></thead><tbody>${rows.map(r => {
+          const rr = R.RANKS[r.rank ?? R.rankOf(r.xp || 0).index] || R.RANKS[0];
+          return `<tr class="${r.you ? 'you' : ''}${r.bot ? ' bot' : ''}"><td>${r.place <= 3 ? ['🥇', '🥈', '🥉'][r.place - 1] : r.place}</td><td>${esc(r.callsign)}${r.you ? ' <em>you</em>' : ''}${r.bot ? ' <em class="ai">AI</em>' : ''}</td><td>${r.bot && key !== 'xp' ? '—' : `<i>${esc(rr.badge)}</i> ${esc(rr.name)}`}</td><td>${val(r.value)}</td></tr>`;
+        }).join('')}</tbody></table>${rows.some(r => r.you) || key === 'xp' ? '' : '<p class="lb-small">You have no result on this board yet.</p>'}`;
+    $('#lbSrc').textContent = b.kind === 'global' ? 'Global leaderboard: every player, on every device.'
+      : b.kind === 'artifact' ? (b.canPost ? 'Shared leaderboard: everyone who opens this page.' : 'Shared leaderboard. You can see it, but posting needs Contributor access to this page; your records stay on this device.')
+      : 'This device only, with AI rival pilots marked AI. Your records stay in this browser.';
+  }
+
   // ---------------------------------------------------------------- router
-  const PAGES = { ar: arPage, hub: hubPage, new: newPage, experienced: experiencedPage, paths: pathsPage, onboarding: onboardingPage, learning: learningPage, scenarios: scenariosPage, jobs: jobsPage, tools: toolsPage };
+  const PAGES = { leaderboard: leaderboardPage, ar: arPage, hub: hubPage, new: newPage, experienced: experiencedPage, paths: pathsPage, onboarding: onboardingPage, learning: learningPage, scenarios: scenariosPage, jobs: jobsPage, tools: toolsPage };
   const prev = render;
   render = function () {
     document.body.dataset.page = page;

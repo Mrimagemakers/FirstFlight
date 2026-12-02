@@ -1,6 +1,6 @@
 import os, hashlib, json, sys
 root = sys.argv[1]
-skip_dirs = {'store', 'reference', '.git', 'tools', 'node_modules', 'frames', 'video'}  # hero videos stream from the network; their posters are cached
+skip_dirs = {'store', 'reference', '.git', 'tools', 'node_modules', 'frames', 'video', 'server'}  # hero videos stream from the network; their posters are cached
 files = []
 h = hashlib.sha1()
 for d, dirs, fs in os.walk(root):
