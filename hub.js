@@ -107,12 +107,15 @@
     ['bay', 'Golden Bay', 'A red suspension bridge over the strait', 'NEW'],
   ];
   const CAMPAIGN_LIST = ['First solo circuit', 'Valley explorer', 'Island hopper', 'Canyon dash', 'Desert star hunt', 'Volcano loop', 'Fjord freighter', 'Golden Bay arrival', 'City lights', 'Roof of the World', 'Harbor express', 'Final check ride'];
+  // Hero reel: real in-engine flight footage (tools/hero-clips.mjs), each with a still poster.
   const SLIDES = [
-    ['key-bay', 'Golden Bay', 'A jumbo jet banks over the bay toward the red suspension bridge'],
-    ['key-himalaya', 'Roof of the World', 'A strike fighter threads the snow peaks below an 8,800 m summit'],
-    ['key-warbird', 'Red Rock Canyon', 'A 1940s warbird dives into the canyon on the low-level dash'],
-    ['lab-flight', 'Alpine Lakes', 'The trainer cruises over the alpine valley'],
+    ['bay', 'Golden Bay', 'Jumbo 4-jet · banking toward the red suspension bridge'],
+    ['himalaya', 'Roof of the World', 'Interceptor · threading the peaks below an 8,800 m summit'],
+    ['canyon', 'Red Rock Canyon', 'Warbird · the low-level canyon dash'],
+    ['arctic', 'Glacier Fjords', 'Stealth bomber · high over the ice fields'],
+    ['alpine', 'Alpine Lakes', 'Trainer · cruising the alpine valley'],
   ];
+  const still = k => `assets/renders/key-${k}.jpg`;
   const readJSON = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
   window.ffFly = (ac, world) => {
     try { if (ac) localStorage.setItem('ff-sky-aircraft', ac); if (world) localStorage.setItem('flight-world', world); } catch { /* storage blocked */ }
@@ -123,7 +126,14 @@
   window.ffSlide = (i, user) => {
     const hero = document.querySelector('.sp-hero'); if (!hero) return clearInterval(slideTimer);
     const n = SLIDES.length; i = (i + n) % n; hero.dataset.slide = i;
-    hero.querySelectorAll('.sp-slide').forEach((s, j) => s.classList.toggle('on', j === i));
+    hero.querySelectorAll('.sp-slide').forEach((s, j) => {
+      s.classList.toggle('on', j === i);
+      if (s.tagName !== 'VIDEO') return;
+      if (j === i) { s.preload = 'auto'; s.currentTime = 0; s.play().catch(() => { /* autoplay blocked: the poster stays */ }); }
+      else if (j === (i + 1) % n) s.preload = 'auto';          // warm the next clip
+      else s.pause();
+    });
+    const bar = hero.querySelector('.sp-progress i'); if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
     hero.querySelectorAll('.sp-thumb').forEach((s, j) => { s.classList.toggle('on', j === i); s.setAttribute('aria-pressed', j === i); });
     const cap = hero.querySelector('.sp-caption'); if (cap) cap.textContent = SLIDES[i][2];
     if (user) clearInterval(slideTimer);
@@ -141,10 +151,15 @@
     let lastAc = 'trainer'; try { lastAc = localStorage.getItem('ff-sky-aircraft') || 'trainer'; } catch { /* ignore */ }
     const nextMission = Math.min(flown, CAMPAIGN_LIST.length - 1);
     clearInterval(slideTimer);
+    const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData;
     $('#view').innerHTML = `
 <section class="sp-hero" data-slide="0" aria-label="First Flight">
-  <div class="sp-slides">${SLIDES.map(([k, , alt], i) => `<img class="sp-slide${i ? '' : ' on'}" src="assets/renders/${k}.jpg" alt="${esc(alt)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`).join('')}</div>
+  <div class="sp-slides">${SLIDES.map(([k, , alt], i) => motion
+    ? `<video class="sp-slide${i ? '' : ' on'}" src="assets/video/hero-${k}.mp4" poster="${still(k)}" muted playsinline ${i ? 'preload="none"' : 'autoplay preload="auto"'} aria-label="${esc(alt)}" onended="ffSlide(${i + 1})"></video>`
+    : `<img class="sp-slide${i ? '' : ' on'}" src="${still(k)}" alt="${esc(alt)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`).join('')}</div>
+  <div class="sp-clouds" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="sp-shade"></div>
+  <div class="sp-grain" aria-hidden="true"></div>
   <div class="sp-copy">
     <span class="sp-kicker"><b>NEW</b> Sky Challenge update · 12-mission campaign</span>
     <h1>First Flight</h1>
@@ -157,8 +172,8 @@
     <ul class="sp-chips"><li>Free in your browser</li><li>WebXR VR & AR</li><li>Phone VR</li><li>Smart glasses</li><li>Gamepads, flight sticks & yokes</li></ul>
   </div>
   <div class="sp-media">
-    <p class="sp-caption">${esc(SLIDES[0][2])}</p>
-    <div class="sp-thumbs">${SLIDES.map(([k, t], i) => `<button class="sp-thumb${i ? '' : ' on'}" aria-pressed="${!i}" onclick="ffSlide(${i},1)"><img src="assets/renders/${k}.jpg" alt="" loading="lazy"><span>${t}</span></button>`).join('')}</div>
+    <div class="sp-now"><span class="sp-live">${motion ? '● IN-ENGINE FOOTAGE' : 'IN-ENGINE STILL'}</span><p class="sp-caption">${esc(SLIDES[0][2])}</p>${motion ? '<span class="sp-progress"><i></i></span>' : ''}</div>
+    <div class="sp-thumbs">${SLIDES.map(([k, t], i) => `<button class="sp-thumb${i ? '' : ' on'}" aria-pressed="${!i}" onclick="ffSlide(${i},1)"><img src="${still(k)}" alt="" loading="lazy"><span>${t}</span></button>`).join('')}</div>
   </div>
 </section>
 
@@ -224,7 +239,9 @@
   <article class="card image-card">${img('lab-hangar', 'An aircraft in the First Flight 3D hangar')}<div class="image-card-body"><span class="num">02 / XR TRAINING LAB</span><h3>Practice in 3D and VR</h3><p>Walk the ramp and collect FOD, find cabin safety equipment, explore aircraft systems, and fly 13 locations in 19 aircraft with a campaign, ring races and landing challenges.</p><button class="text-btn" onclick="go('sim')">Enter the lab →</button></div></article>
   <article class="card image-card">${img('cockpit', 'The instrument panel of a training airplane cockpit')}<div class="image-card-body"><span class="num">03 / PILOT ACADEMY</span><h3>Keep your pilot dream flying</h3><p>Ground-school chapters, courses, flashcards, sample tests and an aviation encyclopedia for future pilots.</p><button class="text-btn" onclick="go('learn')">Open the academy →</button></div></article>
 </div>`;
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) slideTimer = setInterval(() => { const h = document.querySelector('.sp-hero'); if (!h) return clearInterval(slideTimer); ffSlide(+h.dataset.slide + 1); }, 6500);
+    if (!motion) return; // still posters only; the player changes them with the thumbnails
+    // a backstop in case a clip cannot play (data saver, decoding errors): advance every 7 s while paused
+    slideTimer = setInterval(() => { const h = document.querySelector('.sp-hero'); if (!h) return clearInterval(slideTimer); const v = h.querySelector('video.sp-slide.on'); if (!v || v.paused || v.error) ffSlide(+h.dataset.slide + 1); }, 7000);
   };
 
   // ---------------------------------------------------------------- HUB HOME

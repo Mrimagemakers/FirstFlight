@@ -262,6 +262,22 @@ body[data-page=home] #view{padding-top:22px}
 .sp-slides,.sp-slide,.sp-shade{position:absolute;inset:0}
 .sp-slide{width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.06);transition:opacity 1.1s ease,transform 7s ease-out}
 .sp-slide.on{opacity:1;transform:scale(1)}
+video.sp-slide{transform:none;transition:opacity 1.1s ease}
+/* drifting cloud layers over the footage: a soft parallax veil in front of the aircraft */
+.sp-clouds{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;mix-blend-mode:screen}
+.sp-clouds i{position:absolute;left:-60%;width:220%;background-repeat:repeat-x;background-size:contain;opacity:.22;filter:blur(1.5px);animation:sp-drift 60s linear infinite;will-change:transform}
+.sp-clouds i:nth-child(1){top:-6%;height:38%;background-image:url(xr/assets/tex/cumulus1.png),url(xr/assets/tex/cumulus3.png);background-position:0 0,48% 30%;background-size:28% 100%,22% 80%}
+.sp-clouds i:nth-child(2){top:14%;height:30%;background-image:url(xr/assets/tex/cumulus4.png),url(xr/assets/tex/cumulus2.png);background-position:20% 0,70% 40%;background-size:20% 100%,26% 90%;opacity:.14;animation-duration:95s;animation-direction:reverse}
+.sp-clouds i:nth-child(3){bottom:-18%;height:46%;background-image:url(xr/assets/tex/cumulus5.png),url(xr/assets/tex/cumulus0.png);background-position:10% 0,60% 20%;background-size:34% 100%,30% 90%;opacity:.18;filter:blur(4px);animation-duration:40s}
+@keyframes sp-drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(27%,0,0)}}
+.sp-grain{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.07;background:repeating-radial-gradient(circle at 30% 40%,#fff 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
+.sp-now{display:flex;flex-direction:column;gap:6px;max-width:440px}
+.sp-live{font:700 10px/1 'DM Sans',sans-serif;letter-spacing:1.6px;color:var(--gold)}
+.sp-now .sp-caption{margin:0}
+.sp-progress{display:block;height:2px;width:180px;background:#ffffff26;border-radius:2px;overflow:hidden}
+.sp-progress i{display:block;height:100%;width:100%;background:var(--gold);transform-origin:left;animation:sp-prog 6s linear forwards}
+@keyframes sp-prog{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.sp-clouds i{animation:none}}
 .sp-shade{background:linear-gradient(90deg,#08131cf2 0%,#08131cb0 34%,#08131c20 62%,transparent),linear-gradient(0deg,#08131c 0%,#08131c99 18%,transparent 42%);z-index:1}
 .sp-copy{position:relative;z-index:2;align-self:center;padding:56px 56px 24px;max-width:640px}
 .sp-kicker{display:inline-flex;align-items:center;gap:10px;font-size:12px;color:#d9e4ea;background:#ffffff14;border:1px solid #ffffff26;padding:6px 12px 6px 6px;border-radius:99px;backdrop-filter:blur(6px)}
