@@ -15,7 +15,7 @@ export const CLIPS = [
   { name: 'bay', region: 'bay', ac: 'jumbo', x: 3350, y: 360, z: -7000, heading: 90, speed: 95, bank: -6, turn: -1.2, secs: 6, gearUp: true,
     cam: { a: [34, 12, -95], b: [52, 8, -70] }, look: [-14, -8, 110], fov: 40 },
   { name: 'himalaya', region: 'himalaya', ac: 'interceptor', x: 1800, y: 3300, z: -5200, heading: 80, speed: 170, bank: 18, turn: 3, secs: 6, gearUp: true,
-    cam: { a: [-15, 4, 30], b: [-21, 2, 15] }, look: [0, 0, -80], fov: 44 },
+    cam: { a: [-15, 4, 30], b: [-19, 3, 22] }, look: [0, 0, -30], fov: 44 },
   { name: 'canyon', region: 'canyon', ac: 'warbird', x: 0, y: 330, z: 2200, heading: 90, speed: 90, bank: -14, turn: -3, secs: 6, gearUp: true,
     cam: { a: [-12, 1.5, -20], b: [-16, 2.5, 4] }, look: [0, 1.5, -2], fov: 46 },
   { name: 'arctic', region: 'arctic', ac: 'stealth', x: 0, y: 1500, z: 1200, heading: 90, speed: 120, bank: 6, turn: 0.8, secs: 6, gearUp: true,
