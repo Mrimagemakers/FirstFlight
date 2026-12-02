@@ -54,7 +54,7 @@ def shade(im, side='bottom', strength=0.85, reach=0.55):
 
 def brand(im, logo_w, pad, where='bl'):
     l = logo.resize((logo_w, round(logo.height * logo_w / logo.width)), Image.LANCZOS)
-    x = pad if where in ('bl', 'ml') else (im.width - l.width) // 2
+    x = pad if where in ('bl', 'ml') else im.width - l.width - pad if where == 'mr' else (im.width - l.width) // 2
     y = im.height - l.height - pad if where in ('bl', 'bc') else (im.height - l.height) // 2
     out = im.convert('RGBA'); out.alpha_composite(l, (x, y)); return out.convert('RGB')
 
@@ -70,8 +70,8 @@ bay, him, can = stills['bay'], stills['himalaya'], stills['canyon']
 brand(shade(fit(bay, 2560, 1440, 0.42)), 1350, 90).save(art / 'cover-landscape-2560x1440.png', optimize=True)
 brand(shade(fit(him, 1440, 1440, 0.4), reach=0.6), 1200, 70).save(art / 'cover-square-1440x1440.png', optimize=True)
 brand(shade(fit(can, 1008, 1440, 0.55), reach=0.5), 900, 54, 'bc').save(art / 'cover-portrait-1008x1440.png', optimize=True)
-brand(shade(fit(bay, 3000, 900, 0.45, 0.55), 'left', 0.9, 0.5), 1500, 110, 'ml').save(art / 'hero-3000x900.png', optimize=True)
-brand(shade(fit(him, 1080, 360, 0.45), 'left', 0.9, 0.6), 640, 36, 'ml').save(art / 'mini-landscape-1080x360.png', optimize=True)
+brand(shade(fit(bay, 3000, 900, 0.45, 0.55).transpose(Image.FLIP_LEFT_RIGHT), 'left', 0.9, 0.5).transpose(Image.FLIP_LEFT_RIGHT), 1300, 110, 'mr').save(art / 'hero-3000x900.png', optimize=True)
+brand(shade(fit(him, 1080, 360, 0.45).transpose(Image.FLIP_LEFT_RIGHT), 'left', 0.9, 0.6).transpose(Image.FLIP_LEFT_RIGHT), 560, 30, 'mr').save(art / 'mini-landscape-1080x360.png', optimize=True)
 
 
 # link preview / gallery card (1200x630)

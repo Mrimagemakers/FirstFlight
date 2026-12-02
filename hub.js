@@ -155,7 +155,7 @@
     $('#view').innerHTML = `
 <section class="sp-hero" data-slide="0" aria-label="First Flight">
   <div class="sp-slides">${SLIDES.map(([k, , alt], i) => motion
-    ? `<video class="sp-slide${i ? '' : ' on'}" src="assets/video/hero-${k}.mp4" poster="${still(k)}" muted playsinline ${i ? 'preload="none"' : 'autoplay preload="auto"'} aria-label="${esc(alt)}" onended="ffSlide(${i + 1})"></video>`
+    ? `<video class="sp-slide${i ? '' : ' on'}" poster="${still(k)}" muted playsinline ${i ? 'preload="none"' : 'autoplay preload="auto"'} aria-label="${esc(alt)}" onended="ffSlide(${i + 1})"><source src="assets/video/hero-${k}.webm" type="video/webm"><source src="assets/video/hero-${k}.mp4" type="video/mp4"></video>`
     : `<img class="sp-slide${i ? '' : ' on'}" src="${still(k)}" alt="${esc(alt)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`).join('')}</div>
   <div class="sp-clouds" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="sp-shade"></div>
