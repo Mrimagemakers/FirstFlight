@@ -126,11 +126,27 @@ async function boot() {
   lab.gamepad = new GamepadInput(lab, shell);   // Xbox / PlayStation / standard controllers
   const photo = document.body.classList.contains('photo');
   const embedded = document.body.classList.contains('embedded');
+  // Installed on a Meta Quest (the SideQuest / Horizon Store app) or opened with ?vr=1: skip the 2D title and
+  // launch straight into the headset, as Meta asks of WebXR apps. Opening the app counts as the user's tap.
+  const params = new URLSearchParams(location.search);
+  const onQuest = /OculusBrowser|Quest|Horizon/i.test(navigator.userAgent);
+  const installed = 'getDigitalGoodsService' in window || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  const launchVR = support.vr && !embedded && !photo && ((onQuest && installed) || params.get('vr') === '1');
+  if (launchVR && !lab.stations[key]) key = 'flight';
   if (!lab.stations[key]) {
     if (!embedded && !photo) { await shell.showTitle(); key = null; }
     else key = 'hangar';
   }
   if (key) await lab.go(key, { sub });
+  if (launchVR) {
+    shell.endTitle?.();
+    lab.startXR('immersive-vr').catch(() => {
+      // the browser wants a tap first: the next tap anywhere enters VR
+      ui.toast('Tap anywhere to enter VR');
+      const go = () => { removeEventListener('pointerdown', go, true); lab.startXR('immersive-vr').catch(e => ui.toast('Could not start VR: ' + e.message, 'bad')); };
+      addEventListener('pointerdown', go, true);
+    });
+  }
   // ?glasses=full|half|xr starts smart-glasses mode on the first click; a 32:9 screen suggests 3D glasses
   const gq = new URLSearchParams(location.search).get('glasses');
   if (gq) { const go = () => { removeEventListener('click', go, true); lab.startGlasses(['half', 'xr'].includes(gq) ? gq : 'full'); }; addEventListener('click', go, true); }
