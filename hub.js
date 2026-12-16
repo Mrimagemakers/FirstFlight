@@ -214,8 +214,8 @@
 </section>
 
 <section class="sp-shelf" aria-label="Hangar">
-  <div class="sp-head"><h2 class="sp-h2">The hangar <span>19 aircraft</span></h2><span class="eyebrow">CHOOSE ONE TO FLY</span></div>
-  <div class="sp-row">${FLEET.map(([k, n, c, v, r, d]) => `<button class="ac-card${k === lastAc ? ' last' : ''}" onclick="ffFly('${k}')">${img('ac-' + k, n + ' in flight')}<span class="ac-body"><em>${c}</em><b>${n}</b><small>${d}</small><span class="ac-stats"><label>Speed${bar(v, 680)}</label><label>Agility${bar(r, 175)}</label></span></span>${k === lastAc ? '<span class="ac-flag">Last flown</span>' : ''}</button>`).join('')}</div>
+  <div class="sp-head"><h2 class="sp-h2">The hangar <span>19 aircraft</span></h2><span class="eyebrow">CHOOSE ONE TO FLY · PROMOTIONAL ART</span></div>
+  <div class="sp-row">${FLEET.map(([k, n, c, v, r, d]) => `<button class="ac-card${k === lastAc ? ' last' : ''}" onclick="ffFly('${k}')"><img width="640" height="360" loading="lazy" decoding="async" src="assets/fleet/${k}.webp" alt="${esc(n)} promotional artwork" onerror="this.onerror=null;this.src='assets/renders/ac-${k}.jpg'"><span class="ac-body"><em>${c}</em><b>${n}</b><small>${d}</small><span class="ac-stats"><label>Speed${bar(v, 680)}</label><label>Agility${bar(r, 175)}</label></span></span>${k === lastAc ? '<span class="ac-flag">Last flown</span>' : ''}</button>`).join('')}</div>
 </section>
 
 <section class="sp-shelf" aria-label="Locations">

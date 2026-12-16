@@ -267,7 +267,74 @@ export class SkyGame {
     this.placeNav();
   }
 
+  // Cache exterior measurements per airframe, including each new mystery design.
+  finishExterior(root) {
+    this.exteriorCache ||= new WeakMap();
+    if (this.exteriorCache.has(root)) return this.exteriorCache.get(root);
+    const plane = this.st.plane;
+    plane.updateWorldMatrix(true, true);
+    const inverse = plane.matrixWorld.clone().invert();
+    const transform = new THREE.Matrix4(), p = new THREE.Vector3();
+    const left = new THREE.Vector3(Infinity,0,0), right = new THREE.Vector3(-Infinity,0,0);
+    const tail = new THREE.Vector3(0,0,-Infinity);
+    const belly = new THREE.Vector3();
+    let nearest = Infinity;
+    const visit = o => {
+      if (o === this.st.cockpit || o.userData.propDisc || o.userData.exhaustGlow) return;
+      const pos = o.geometry?.attributes.position;
+      if (o.isMesh && pos && !o.isInstancedMesh) {
+        for (const mat of [].concat(o.material)) {
+          if (!mat?.isMeshStandardMaterial) continue;
+          const glass = /glass|canopy|glazing/i.test(mat.name);
+          const metal = mat.metalness >= 0.55;
+          const paint = /paint|enamel|livery/i.test(mat.name) ||
+            (!mat.transparent && mat.roughness >= 0.2 && mat.roughness <= 0.44 && !metal);
+          if (glass || metal || paint) {
+            mat.envMapIntensity = glass ? 1.48 : metal ? 1.23 : 1.14;
+            if (glass) mat.roughness = Math.min(mat.roughness, 0.095);
+            else if (metal) mat.roughness = Math.min(mat.roughness, 0.32);
+            else if (mat.isMeshPhysicalMaterial && mat.clearcoat > 0) {
+              mat.clearcoat = Math.max(mat.clearcoat, 0.55);
+              mat.clearcoatRoughness = 0.16;
+            }
+          }
+          if (mat.map && mat.map.anisotropy < 4) {
+            mat.map.anisotropy = Math.min(4, this.lab.renderer.capabilities.getMaxAnisotropy());
+            mat.map.needsUpdate = true;
+          }
+        }
+        transform.multiplyMatrices(inverse, o.matrixWorld);
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos,i).applyMatrix4(transform);
+          if (p.x < left.x) left.copy(p);
+          if (p.x > right.x) right.copy(p);
+          if (p.z > tail.z) tail.copy(p);
+          if (p.y < 0 && !o.userData.gearPart) {
+            const score = p.x*p.x + p.z*p.z - p.y*p.y*0.04;
+            if (score < nearest) { belly.copy(p); nearest = score; }
+          }
+        }
+      }
+      o.children.forEach(visit);
+    };
+    visit(root);
+    const result = right.x > left.x ? {left,right,tail,belly} : null;
+    this.exteriorCache.set(root, result);
+    return result;
+  }
+
   placeNav() {
+    const root = this.custom?.[this.st.aircraft] || this.builtIn();
+    const tips = root && this.finishExterior(root);
+    if (tips) {
+      this.nav.red.position.copy(tips.left);
+      this.nav.green.position.copy(tips.right);
+      this.nav.white.position.copy(tips.tail);
+      const span = tips.right.x - tips.left.x;
+      this.nav.strobe.position.copy(tips.belly);
+      Object.values(this.nav).forEach(light => light.scale.setScalar(Math.max(0.035, span * 0.004)));
+      return;
+    }
     const a = this.ac || AIRCRAFT.trainer;
     const m = this.models[this.st.aircraft];
     if (a.model === 'craft' && m) {
