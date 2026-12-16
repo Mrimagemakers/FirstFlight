@@ -108,7 +108,15 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   float hsh = fHash(cell);
   vec3 field = hsh < 0.35 ? vec3(0.72, 0.95, 0.6) : hsh < 0.55 ? vec3(1.45, 1.25, 0.55) : hsh < 0.7 ? vec3(1.05, 0.78, 0.55) : hsh < 0.85 ? vec3(0.95, 1.1, 0.7) : vec3(1.2, 1.15, 0.75);
   vec2 edge = abs(fract(fp) - 0.5);
-  field *= mix(0.84, 1.0, smoothstep(0.48, 0.46, max(edge.x, edge.y)));
+  // Fade crop rows and farm lanes before they shimmer at altitude.
+  vec2 pixelSpan = fwidth(fp);
+  float nearRows = 1.0 - smoothstep(0.005, 0.022, max(pixelSpan.x, pixelSpan.y));
+  float row = sin((hsh > 0.5 ? fp.x : fp.y) * 150.796);
+  field *= 1.0 + 0.11 * row * nearRows;
+  float border = max(edge.x, edge.y);
+  float parcel = 1.0 - smoothstep(0.012, 0.065, max(pixelSpan.x, pixelSpan.y));
+  field *= 1.0 - 0.32 * parcel * smoothstep(0.46, 0.49, border);
+  field = mix(field, vec3(1.34, 1.19, 0.88), parcel * smoothstep(0.488, 0.499, border));
   field = mix(vec3(1.0), field, 0.75);
   float slope = 1.0 - clamp(vWNor.y, 0.0, 1.0);
   float valleyFloor = (1.0 - smoothstep(60.0, 260.0, vWPos.y - waterLevel)) * (1.0 - smoothstep(0.04, 0.12, slope));
@@ -144,6 +152,10 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   // Broad cool shade breaks up tiling. Dark wet sand follows the irregular shore.
   float shade = smoothstep(0.14, 0.5, sNoise);
   col *= mix(vec3(0.74, 0.81, 0.89), vec3(1.08, 1.06, 1.03), shade);
+  // Shallow bands of exposed sandstone on dry slopes.
+  float layers = sin(vWPos.y * 0.17 + 5.0 * sNoise);
+  col *= 1.0 + dryness * rockMix * (1.0 - sn) * layers * vec3(0.07, 0.13, 0.16)
+       * (1.0 - smoothstep(4.0, 16.0, fwidth(vWPos.y)));
   float wet = beach * (1.0 - smoothstep(-0.5, 1.9, vWPos.y - waterLevel - bn * 0.32));
   diffuseColor.rgb *= col * (1.0 - 0.36 * wet);
 `).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.29, wet);');
@@ -384,6 +396,13 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     face.position.set(0, 0.24, -1.035);
     box(cp, [1.08, 0.37, 0.06], [0, 0.24, -1.07], trim);
     const glare = mesh(roundedBox(1.08, 0.035, 0.12, 0.015, 2), leather, cp); glare.position.set(0, 0.43, -1.02);
+    // One instanced draw for the seven raised metal instrument rims.
+    const rims = new THREE.InstancedMesh(new THREE.TorusGeometry(0.068, 0.003, 8, 56),
+      new THREE.MeshStandardMaterial({ color: 0x59646c, roughness: 0.31, metalness: 0.79 }), 7);
+    const anchors = [[150,128],[390,128],[630,128],[150,382],[390,382],[630,382],[1260,140]];
+    anchors.forEach(([px, py], i) => rims.setMatrixAt(i, new THREE.Matrix4().makeTranslation(
+      (px / 1536 - 0.5) * 1.04, 0.24 + (0.5 - py / 512) * 0.347, -1.032)));
+    cp.add(rims);
     // magnetic compass on the glareshield
     sphere(cp, [0.03, 0.026, 0.03], [0, 0.47, -1.0], new THREE.MeshPhysicalMaterial({ color: 0x223, roughness: 0.1, transmission: 0, clearcoat: 1 }), 14);
     // yokes
@@ -414,9 +433,25 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     // ---- extra cockpit detail: switch row, breakers, vents, visors, trim wheel, fuel selector, headset
     const swPlate = box(cp, [0.62, 0.05, 0.015], [-0.18, 0.045, -1.03], new THREE.MeshStandardMaterial({ color: 0x1c2024, roughness: 0.6 }));
     swPlate.castShadow = false;
+    const legend = canvasTexture(1536, 128, c => {
+      c.fillStyle = '#192128'; c.fillRect(0, 0, 1536, 128);
+      c.font = 'bold 24px system-ui'; c.textAlign = 'center';
+      ['BAT','ALT','AVIONICS','PUMP','BEACON','LAND','TAXI','NAV','STROBE'].forEach((name,i) => {
+        const x = (0.04 + i * 0.065) * 1536 / 0.62;
+        c.fillStyle = '#f5efdc'; c.fillText(name,x,27);
+        c.fillStyle = '#080d10'; c.fillRect(x-38,33,76,89);
+        c.fillStyle = '#657078'; c.fillRect(x-38,120,76,3);
+      });
+    }, { srgb: true, anisotropy: 8 }).texture;
+    const plate = mesh(new THREE.PlaneGeometry(0.62,0.05),
+      new THREE.MeshStandardMaterial({ map: legend, emissiveMap: legend, emissive: 0xffffff, emissiveIntensity: 0.34 }), cp, { cast: false });
+    plate.position.set(-0.18,0.045,-1.021);
+    const rocker = roundedBox(0.022,0.027,0.018,0.003,2);
+    const ivory = new THREE.MeshStandardMaterial({ color: 0xe1ddd1, roughness: 0.42 });
     for (let i = 0; i < 9; i++) {
-      const sw = box(cp, [0.018, 0.028, 0.02], [-0.45 + i * 0.065, 0.045, -1.018], i < 2 ? M.red : new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.4 }));
-      sw.rotation.x = (i % 3 ? -0.35 : 0.35);
+      const sw = mesh(rocker, i < 2 ? M.red : ivory, cp, { cast: false });
+      sw.position.set(-0.45 + i * 0.065,0.04,-1.016);
+      sw.rotation.x = i === 3 || i === 5 || i === 6 ? -0.35 : 0.35;
     }
     const cb = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a2d30, metalness: 0.5, roughness: 0.4 }), 24);
     const cbd = new THREE.Object3D();
@@ -501,7 +536,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     for (const [v0, v1, col] of [[48, 85, '#2f9b4d'], [85, 128, '#2f9b4d'], [128, 160, '#e3c13a']]) { c.strokeStyle = col; c.beginPath(); c.arc(x, y, R - 8, asA(v0) - Math.PI / 2, asA(v1) - Math.PI / 2); c.stroke(); }
     c.strokeStyle = '#d23a2a'; c.lineWidth = 5; c.beginPath(); c.moveTo(x + Math.sin(asA(160)) * (R - 2), y - Math.cos(asA(160)) * (R - 2)); c.lineTo(x + Math.sin(asA(160)) * (R - 20), y - Math.cos(asA(160)) * (R - 20)); c.stroke();
     ticks(x, y, asA(0), asA(180), 36, 4, t => Math.round(t * 180 / 20) * 20 || '');
-    label(x, y + 34, 'AIRSPEED'); label(x, y + 50, 'KNOTS · GAME');
+    label(x, y + 23, 'AIRSPEED'); label(x, y + 38, 'KT');
     needle(x, y, asA(s.speed), 74);
     // 2 attitude
     [x, y] = [cols[1], rows[0]];
@@ -524,7 +559,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     bezel(x, y); glassAt.push([x, y]);
     ticks(x, y, 0, Math.PI * 2 - 0.0001, 50, 5, t => (Math.round(t * 10) % 10));
     c.fillStyle = '#0a0c0d'; c.fillRect(x + 22, y - 9, 46, 18); c.fillStyle = '#e9e8de'; c.font = '600 13px ui-monospace,monospace'; c.textAlign = 'center'; c.fillText('29.92', x + 45, y + 5);
-    label(x, y + 40, 'ALT · FT · GAME');
+    label(x, y + 31, 'ALT FT');
     const altFt = s.y / FT;
     needle(x, y, (altFt % 10000) / 10000 * Math.PI * 2, 46, 7, '#d8d7cc');
     needle(x, y, (altFt % 1000) / 1000 * Math.PI * 2, 78, 4);
@@ -549,13 +584,29 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     [x, y] = [cols[2], rows[1]];
     bezel(x, y); glassAt.push([x, y]);
     const vsA = v => -Math.PI / 2 + THREE.MathUtils.clamp(v / 2000, -1, 1) * 2.6;
-    ticks(x, y, vsA(-2000), vsA(2000), 40, 5, t => Math.abs(Math.round((t - 0.5) * 40 / 10) * 10 / 10 * 1) || 0);
-    label(x, y + 36, 'VERTICAL SPEED'); label(x, y + 52, '×100 FT/MIN');
+    ticks(x, y, vsA(-2000), vsA(2000), 40, 5, t => Math.abs(Math.round((t - 0.5) * 40)));
+    label(x + 23, y + 5, 'VSI'); label(x, y + 23, '×100 FPM');
     c.fillStyle = '#e9e8de'; c.font = '600 12px system-ui'; c.fillText('UP', x - 40, y - 26); c.fillText('DN', x - 40, y + 34);
     needle(x, y, vsA(s.vs) + Math.PI / 2 - Math.PI / 2, 76);
     // right side: radio stack + engine gauges
     c.fillStyle = '#0d1012'; c.fillRect(820, 40, 330, 430);
-    for (let i = 0; i < 4; i++) { c.fillStyle = '#16191b'; c.fillRect(832, 52 + i * 104, 306, 92); c.fillStyle = '#7fd6a8'; c.font = '600 26px ui-monospace,monospace'; c.textAlign = 'left'; c.fillText(['COM1 118.000', 'NAV1 110.50', 'XPDR 1200 ALT', 'GPS  — TRAINING —'][i], 846, 108 + i * 104); }
+    const radio = ['COM1   118.000', 'NAV1    110.50', 'XPDR  1200 ALT', 'PWR ' + Math.round(s.throttle * 100) + '%  RUD ' + Math.round((this.inp?.yaw || 0) * 100)];
+    radio.forEach((line,i) => {
+      const y = 52 + i * 104;
+      c.fillStyle = '#323b43'; c.fillRect(832,y,306,92);
+      c.fillStyle = '#061616'; c.fillRect(840,y+9,232,52);
+      c.fillStyle = i === 3 ? '#ffd484' : '#84f6cd'; c.font = 'bold 23px monospace'; c.textAlign = 'left';
+      c.fillText(line,848,y+43,216);
+      for (let j=0;j<6;j++) {
+        c.fillStyle = '#12171c'; c.fillRect(842+j*39,y+66,33,21);
+        c.fillStyle = '#dae3e7'; c.font = 'bold 13px monospace';
+        c.fillText(['SEL','ACT','STB','SET','VOL','ID'][j],846+j*39,y+81);
+      }
+      const knob = c.createRadialGradient(1100,y+34,3,1104,y+41,30);
+      knob.addColorStop(0,'#677681'); knob.addColorStop(0.68,'#1a2026'); knob.addColorStop(0.82,'#89959a'); knob.addColorStop(1,'#090e11');
+      c.fillStyle = knob; c.beginPath(); c.arc(1104,y+41,30,0,7); c.fill();
+      c.fillStyle = '#fff2c4'; c.fillRect(1102,y+23,4,12);
+    });
     // tach + fuel
     const tx = 1260, ty = 140;
     bezel(tx, ty); glassAt.push([tx, ty]);
@@ -755,12 +806,12 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   }
 
   resetFlight(keepRunning = false) {
-    this.state = this.initialState();
+    this.state = this.initialState(); this.inp = null;
     const A = this.game?.ac;
     if (A && (A.model === 'jet' || A.stall > 90)) { this.state.speed = A.stall + 60; this.state.y = 5000 * FT; this.state.throttle = 0.55; }
     else if (A) this.state.speed = Math.max(this.state.speed, A.stall + 30);
     if (this.mission === 3) { this.state.heading = 92; }
-    $('throttle').value = 62; $('throttleVal').textContent = '62%';
+    $('throttle').value = Math.round(this.state.throttle * 100); $('throttleVal').textContent = $('throttle').value + '%';
     this.running = keepRunning && this.running;
     this.rings?.forEach((r, i) => (r.material.emissiveIntensity = i === 0 ? 1.4 : 0.3));
     if (this.lab) this.panel();
@@ -832,7 +883,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
         tag: `${cm ? `Campaign mission ${g.campaign + 1}` : 'Sky Challenge'} · ${REGIONS[this.region].name} · ${g.ac.name}`,
         title: g.done ? (g.result || mode) : cm ? cm.title : course ? `${mode}: ${course.name}` : mode,
         html: `${cm ? `<p><b>${cm.brief}</b></p>` : ''}<p>${brief}</p><p class="src"><b>Your best (${g.ac.name}):</b> ${g.bestLine()}</p>`,
-        vrText: (g.done ? g.result + '. ' : '') + brief + ' Left stick flies, right stick sets power, A pauses.',
+        vrText: (g.done ? g.result + '. ' : '') + brief + ' Left stick banks and pitches. Right stick up/down sets power and left/right steers the rudder, A pauses.',
         buttons: [
           { label: g.done ? 'Retry' : (this.running ? 'Pause' : 'Resume'), primary: true, onClick: () => (g.done ? g.start(g.mode, g.course) : this.toggleRun()) },
           { label: 'Restart', onClick: () => g.start(g.mode, g.course) },
@@ -850,7 +901,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       tag: `05 · Flight practice · ${REGIONS[this.region].name}`,
       title: m.title,
       html: `<p>${m.brief}</p><p class="src">Small, patient corrections work best. Pitch and power work together; bank turns the airplane. This simplified model omits wind, rudder, trim forces, real stall behaviour and aircraft-specific performance.</p><p><b>Sky Challenge:</b> race through rings on the training routes, hunt stars or try the landing challenge, in ${Object.keys(AIRCRAFT).length} aircraft over ${regionKeys.length} locations.</p>`,
-      vrText: m.brief + ' Left stick flies, right stick sets power, A starts or pauses the flight and B recenters your seat. Sky Challenge games are further down this list.',
+      vrText: m.brief + ' Left stick banks and pitches. Right stick up/down sets power and left/right steers the rudder, A starts or pauses the flight and B recenters your seat. Sky Challenge games are further down this list.',
       buttons: [
         { label: this.running ? 'Pause flight' : 'Start flight', primary: true, onClick: () => this.toggleRun() },
         { label: 'Reset', onClick: () => this.resetFlight() },
@@ -927,10 +978,10 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 
   xrSpawn() { return { position: this.plane.position.clone(), yaw: 0 }; }
   /** A starts or stops the engine; B recenters the seat. The trigger stays free for the menu. */
-  xrButton(name) { if (name === 'a') this.toggleRun(); if (name === 'b') { this.recenter = true; this.lab.ui.toast('Seat recentered'); } }
+  xrButton(name) { if (name === 'a') this.toggleRun(); if (name === 'b') { this.headPitch0 = null; this.recenter = true; this.lab.ui.toast('Seat recentered'); } }
 
   // ------------------------------------------------------------------ simulation
-  menuOpen() { return !!document.querySelector('#shell .modal') || document.body.classList.contains('title') || !!this.lab.gamepad?.panelFocus || this.lab.renderer.xr.isPresenting; }
+  menuOpen() { if (this.lab.renderer.xr.isPresenting) return false; return !!document.querySelector('#shell .modal') || document.body.classList.contains('title') || !!this.lab.gamepad?.panelFocus; }
 
   readInput(dt) {
     const k = this.keys, t = this.touch;
@@ -968,11 +1019,16 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const lab = this.lab;
     if (lab.renderer.xr.isPresenting) {
       const a = lab.xr.axes;
-      if (a.left.x || a.left.y) { roll = a.left.x; pitch = a.left.y; }
-      if (a.right.y) thr = -a.right.y;
+      // A lone right controller steers when no other stick or gamepad is present.
+      const solo = lab.xr.rightStick && !lab.xr.leftStick && !ci.devices;
+      const stick = solo ? a.right : a.left;
+      if (stick.x) roll = stick.x;
+      if (stick.y) pitch = stick.y;
+      if (!solo && a.right.y) thr = -a.right.y;
+      if (!solo && a.right.x) yaw = a.right.x;
       // no thumbsticks (hand tracking, smart glasses, Vision Pro): fly with your head. Tilt to bank, look up
       // or down to climb or descend; power holds at a cruise setting. Pinch or tap starts and pauses.
-      if (!lab.xr.hasSticks && this.running) {
+      if (!lab.xr.hasSticks && !ci.devices && this.running) {
         const e = new THREE.Euler().setFromQuaternion(lab.renderer.xr.getCamera().quaternion, 'YXZ');
         if (this.headPitch0 == null) this.headPitch0 = e.x;
         const dzn = (v, lo, hi) => (Math.abs(v) < lo ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - lo) / (hi - lo)));
@@ -982,7 +1038,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       }
     }
     if (thr) {
-      this.state.throttle = THREE.MathUtils.clamp(this.state.throttle + thr * dt * 0.35, 0, 1);
+      this.state.throttle = THREE.MathUtils.clamp(this.state.throttle + thr * dt * (lab.renderer.xr.isPresenting ? 0.52 : 0.35), 0, 1);
       const v = Math.round(this.state.throttle * 100); $('throttle').value = v; $('throttleVal').textContent = v + '%';
     }
     if (this.lab.settings?.invertPitch) pitch = -pitch;
@@ -998,11 +1054,12 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       s.x += -Math.cos(h) * v * dt; s.z += -Math.sin(h) * v * dt; s.vs = 0; s.agl = 0;
       return;
     }
-    s.bank += inp.roll * A.roll * dt;
-    if (!inp.roll) s.bank *= Math.exp(-0.55 * dt);
+    const sticks = this.lab.renderer.xr.isPresenting && this.lab.xr.hasSticks;
+    s.bank += inp.roll * A.roll * dt * (sticks ? 1.24 : 1);
+    if (!inp.roll) s.bank *= Math.exp(-(sticks ? 1.05 : 0.55) * dt);
     s.bank = THREE.MathUtils.clamp(s.bank, -A.maxBank, A.maxBank);
-    s.pitch += inp.pitch * A.pitch * dt;
-    if (!inp.pitch) s.pitch *= Math.exp(-0.18 * dt);
+    s.pitch += inp.pitch * A.pitch * dt * (sticks ? 1.18 : 1);
+    if (!inp.pitch) s.pitch *= Math.exp(-(sticks ? 0.45 : 0.18) * dt);
     // stall: nose drops when too slow
     s.stall = s.speed < A.stall;
     if (s.stall) s.pitch -= 6 * dt;
@@ -1121,12 +1178,11 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.trainer.spinning = this.running;
     this.trainer.update(dt, t);
     // control animations
-    const inp = { r: (this.keys.has('ArrowRight') || this.touch.ArrowRight ? 1 : 0) - (this.keys.has('ArrowLeft') || this.touch.ArrowLeft ? 1 : 0), p: (this.keys.has('ArrowDown') || this.touch.ArrowDown ? 1 : 0) - (this.keys.has('ArrowUp') || this.touch.ArrowUp ? 1 : 0) };
-    if (lab.renderer.xr.isPresenting) { inp.r = lab.xr.axes.left.x; inp.p = lab.xr.axes.left.y; }
+    const inp = { r: this.inp?.roll || 0, p: this.inp?.pitch || 0 };
     this.yokes.forEach(y => { y.children[1].rotation.z = THREE.MathUtils.lerp(y.children[1].rotation.z, -inp.r * 0.6, 0.15); y.position.z = THREE.MathUtils.lerp(y.position.z, -0.98 + inp.p * 0.06, 0.15); });
     this.trainer.ailerons.forEach((a, i) => (a.rotation.x = inp.r * 0.3 * (i ? -1 : 1)));
     this.trainer.elevator.rotation.x = -inp.p * 0.3;
-    this.throttleKnob.position.z = -1.0 + s.throttle * 0.07;
+    this.throttleKnob.position.z = -0.93 - s.throttle * 0.07;
     // camera
     const q = this.plane.quaternion;
     const eyeWorld = this.eye.clone().applyQuaternion(q).add(this.plane.position);
@@ -1145,7 +1201,6 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       if (this.recenter) {
         this.recenter = false;
         const head = lab.renderer.xr.getCamera().position; // local to the rig
-        lab.rig.position.sub(new THREE.Vector3(head.x, head.y - 1.15, head.z).applyQuaternion(q));
         this.seatOffset = new THREE.Vector3(head.x, head.y - 1.15, head.z);
       }
       if (this.seatOffset) lab.rig.position.sub(this.seatOffset.clone().applyQuaternion(q));

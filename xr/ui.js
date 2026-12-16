@@ -188,7 +188,16 @@ class VRPanel {
   button(r, label, { primary = false, on = false, danger = false, size = 30, sub = '' } = {}) {
     const x = this.ctx, hover = this.hoverIndex === this.rects.length;
     x.fillStyle = primary ? (hover ? '#f3c983' : '#d6a75f') : danger ? (hover ? '#9b4a40' : '#7a3b33') : on ? (hover ? '#4d8166' : '#3f6b55') : (hover ? '#36596f' : '#22394a');
-    x.beginPath(); x.roundRect(r.x, r.y, r.w, r.h, 18); x.fill();
+    const base = x.fillStyle;
+    const cap = x.createLinearGradient(0, r.y, 0, r.y + r.h);
+    cap.addColorStop(0, primary ? '#ffdf9f' : hover ? '#7194a4' : on ? '#689b83' : danger ? '#aa6055' : '#496174');
+    cap.addColorStop(0.18, base); cap.addColorStop(0.86, base);
+    cap.addColorStop(1, primary ? '#ad7933' : '#121f29');
+    x.fillStyle = '#06121c';
+    x.beginPath(); x.roundRect(r.x, r.y, r.w, r.h, 13); x.fill();
+    x.fillStyle = cap;
+    x.beginPath(); x.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 7, 11); x.fill();
+    x.lineWidth = 2; x.strokeStyle = on ? '#89eeb7' : 'rgba(200,225,245,0.32)'; x.stroke();
     if (hover) { x.strokeStyle = '#f2d39d'; x.lineWidth = 4; x.stroke(); }
     x.fillStyle = primary ? '#13212b' : '#f2f5f5';
     x.textAlign = 'center';
@@ -221,7 +230,7 @@ class VRPanel {
     // footer: controller reminder
     x.fillStyle = '#8fa6b0'; x.font = '400 23px system-ui'; x.textAlign = 'center';
     const flight = this.ui.station === 'flight';
-    x.fillText(flight ? 'Left stick: fly · Right stick: power · A: engine · B: recenter · X: menu' : 'Trigger: select · Right stick: teleport & turn · X: menu · Y: stations', W / 2, H - 24);
+    x.fillText(flight ? 'L: fly · R: power ↕ rudder ↔ · A: start/pause · B: center · X: menu' : 'Trigger: select · Right stick: teleport & turn · X: menu · Y: stations', W / 2, H - 24);
     x.textAlign = 'left';
     if (this.flashTime > 0 && this.flashText) {
       x.fillStyle = 'rgba(214,167,95,0.98)';

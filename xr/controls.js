@@ -272,6 +272,12 @@ export class DesktopControls {
  * Left hand: stick walks (click to go faster), X shows/hides the menu panel, Y opens Stations.
  * Stations can claim the A/B buttons (flight: A = engine, B = recenter seat).
  */
+// Continuous around neutral with full authority before the physical stop.
+function flightAxis(v) {
+  const t = Math.min(1, Math.max(0, (Math.abs(v) - 0.085) / 0.845));
+  return Math.sign(v) * t * (0.89 + 0.11 * t);
+}
+
 const BTN = { trigger: 0, squeeze: 1, stick: 3, a: 4, b: 5 };
 export class XRControls {
   constructor(lab) {
@@ -420,7 +426,7 @@ export class XRControls {
   updateHints() {
     const lab = this.lab, flight = lab.stationKey === 'flight';
     const sets = {
-      right: flight ? [['Stick', 'power ↑↓'], ['A', 'engine on/off'], ['B', 'recenter seat'], ['Trigger', 'select']]
+      right: flight ? [['Stick', 'power ↕ yaw ↔'], ['A', 'start/pause'], ['B', 'recenter seat'], ['Trigger', 'select']]
         : [['Trigger', 'select'], ['Stick ↑', 'teleport'], ['Stick ↔', 'turn']],
       left: flight ? [['Stick', 'fly'], ['X', 'menu'], ['Y', 'stations']]
         : [['Stick', settings.locomotion === 'teleport' ? '—' : 'walk (click: fast)'], ['X', 'menu'], ['Y', 'stations']],
@@ -445,17 +451,24 @@ export class XRControls {
     this.axes.left.x = this.axes.left.y = this.axes.right.x = this.axes.right.y = 0;
     for (const hand of ['left', 'right']) { this.prev[hand] = this.buttons[hand]; this.buttons[hand] = []; }
     // thumbsticks present? Hand tracking, gaze-and-pinch (Vision Pro) and tap-only smart glasses have none
-    this.hasSticks = false;
+    this.hasSticks = this.leftStick = this.rightStick = false;
     for (const src of session.inputSources) {
       const gp = src.gamepad;
-      if (!gp) continue;
-      if (!src.hand && gp.axes.length >= 2) this.hasSticks = true;
+      if (!gp || (src.hand && lab.stationKey === 'flight')) continue;
       const a = gp.axes;
       const x = a.length >= 4 ? a[2] : a[0] || 0;
       const y = a.length >= 4 ? a[3] : a[1] || 0;
       const hand = src.handedness === 'left' ? 'left' : 'right';
-      this.axes[hand].x = Math.abs(x) > 0.15 ? x : 0;
-      this.axes[hand].y = Math.abs(y) > 0.15 ? y : 0;
+      if (a.length >= 2) {
+        this.hasSticks = this[hand + 'Stick'] = true;
+        if (lab.stationKey === 'flight') {
+          this.axes[hand].x = flightAxis(x);
+          this.axes[hand].y = flightAxis(y);
+        } else {
+          this.axes[hand].x = Math.abs(x) > 0.15 ? x : 0;
+          this.axes[hand].y = Math.abs(y) > 0.15 ? y : 0;
+        }
+      }
       this.buttons[hand] = gp.buttons.map(b => b.pressed);
     }
     const pressed = (hand, i) => this.buttons[hand][i] && !this.prev[hand][i];
