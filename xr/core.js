@@ -60,6 +60,9 @@ export class Lab {
     this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5b5040, 0.35);
     this.scene.add(this.hemi);
+    this.fill = new THREE.DirectionalLight(0xb6d8ff, 0);
+    this.rim = new THREE.DirectionalLight(0xffe1bc, 0);
+    this.scene.add(this.fill, this.rim);
 
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.envCache = new Map();
@@ -200,6 +203,12 @@ export class Lab {
     this.sun.intensity = o.sunIntensity;
     this.sun.color.set(o.sunColor);
     this.hemi.intensity = o.hemi;
+    // Keep the key as the sole shadow caster. Scale accents with moonlight too.
+    this.fill.position.set(-Math.sin(az), 0.38, -Math.cos(az));
+    this.rim.position.set(Math.cos(az), 0.18, -Math.sin(az));
+    this.fill.intensity = o.sunIntensity * 0.105;
+    this.rim.color.set(o.sunColor);
+    this.rim.intensity = quality().post ? o.sunIntensity * 0.16 : 0;
     this.scene.fog = o.fog ? (o.fog.length === 2 ? new THREE.FogExp2(o.fog[0], o.fog[1]) : new THREE.Fog(o.fog[0], o.fog[1], o.fog[2])) : null;
     this.atmosphere = o;
   }

@@ -141,8 +141,12 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   float bn = (texture2D(tRock, wp / 160.0).r - 0.5) * 7.0;
   float beach = 1.0 - smoothstep(waterLevel + 1.0 + bn, waterLevel + 4.5 + bn, vWPos.y);
   col = mix(col, sandTint, beach * step(-9000.0, waterLevel));
-  diffuseColor.rgb *= col;
-`);
+  // Broad cool shade breaks up tiling. Dark wet sand follows the irregular shore.
+  float shade = smoothstep(0.14, 0.5, sNoise);
+  col *= mix(vec3(0.74, 0.81, 0.89), vec3(1.08, 1.06, 1.03), shade);
+  float wet = beach * (1.0 - smoothstep(-0.5, 1.9, vWPos.y - waterLevel - bn * 0.32));
+  diffuseColor.rgb *= col * (1.0 - 0.36 * wet);
+`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.29, wet);');
     };
     this.terrainMat = tmat;
     if (quality().terrainHQ) tmat.defines = { TERRAIN_HQ: '' };
@@ -179,18 +183,33 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.towerU = { night: { value: 0 } };
     towerMat.onBeforeCompile = (sh) => {
       sh.uniforms.night = this.towerU.night;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW; varying vec3 vTN;')
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vTN = normalize(mat3(modelMatrix * instanceMatrix) * objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW; varying vec3 vTN; uniform float night;\nfloat tHash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLot; varying vec3 vTW; varying vec3 vTN;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLot = transformed; vTW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vTN = normalize(mat3(modelMatrix * instanceMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLot; varying vec3 vTW; varying vec3 vTN; uniform float night;\nfloat tHash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
         .replace('#include <map_fragment>', `#include <map_fragment>
   float side = 1.0 - step(0.9, abs(vTN.y));
   vec2 wc = vec2((abs(vTN.x) > 0.5 ? vTW.z : vTW.x) / 3.2, vTW.y / 3.6);
   vec2 wf = fract(wc);
+  float footprint = max(fwidth(wc.x), fwidth(wc.y));
+  float detail = 1.0 - smoothstep(0.32, 1.25, footprint);
   float win = step(0.18, wf.x) * step(wf.x, 0.82) * step(0.22, wf.y) * step(wf.y, 0.8) * side * step(4.0, vTW.y);
+  win = mix(0.37 * side, win, detail);
+  // Parapet, inset membrane, twin air-handling units and a narrow cornice.
+  vec2 roofUV = abs(vLot.xz);
+  float edgeDist = max(roofUV.x, roofUV.y);
+  float inset = 1.0 - smoothstep(0.438, 0.46, edgeDist);
+  float plant = (1.0 - smoothstep(0.085, 0.102, abs(roofUV.x - 0.16))) *
+                (1.0 - smoothstep(0.21, 0.23, roofUV.y));
+  float cap = smoothstep(0.95, 0.965, vLot.y);
+  diffuseColor.rgb *= mix(vec3(0.56 + 0.48 * plant + 0.54 * (1.0 - inset)),
+                          vec3(0.72 + 0.28 * smoothstep(0.0, 0.22, vLot.y) + 0.22 * cap), side);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.32, 0.42, 0.5), win * 0.8);
-  float lit = step(0.42, tHash(floor(vec3(wc, vTW.x * 0.01 + vTW.z * 0.013)))) * win;`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.78, 0.48) * lit * night * 2.2;')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.08, win);');
+  float suite = tHash(floor(vec3(wc, vTW.x * 0.01 + vTW.z * 0.013)));
+  float lit = mix(0.42, step(0.52, suite), detail) * win;
+  vec3 lamp = mix(vec3(1.0, 0.69, 0.38), vec3(0.6, 0.82, 1.0), mix(0.25, step(0.87, suite), detail));`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += lamp * lit * night * 2.2;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(0.86, 0.49, side), 0.12, win);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= mix(0.12, 0.78, side);');
     };
     this.towers = new THREE.InstancedMesh(towerGeo, towerMat, 420);
     this.towers.castShadow = false; this.towers.receiveShadow = true;
@@ -203,6 +222,14 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     mesh(rw, M.asphalt, ap, { cast: false }).position.set(0, 2.05, -1800);
     const marks = canvasTexture(256, 4096, (c) => {
       c.clearRect(0, 0, 256, 4096);
+      // Bake rubber streaks into the existing decal, keeping markings readable.
+      const wear = rand(1729);
+      for (const end of [1, -1]) for (let j = 0; j < 380; j++) {
+        const x = 128 + (wear() < 0.5 ? -1 : 1) * (12 + wear() * 28);
+        const y = (end > 0 ? 0 : 4096) + end * (420 + wear() * 650);
+        c.fillStyle = 'rgba(16,19,24,' + (0.03 + wear() * 0.11) + ')';
+        c.fillRect(x, y, 0.7 + wear() * 2, end * (35 + wear() * 280));
+      }
       c.fillStyle = '#eceee8';
       c.fillRect(6, 0, 5, 4096); c.fillRect(245, 0, 5, 4096);
       for (let y = 330; y < 3760; y += 136) c.fillRect(124, y, 8, 68);
@@ -619,12 +646,15 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const towns = c.city ? (c.cityBlocks || CITY).map(([x, z]) => [x * 0.9 - 600, z + 900]) : key === 'islands' || key === 'volcano' ? [[400, -400], [-2600, -6800], [2900, -9500]] : [[1500, -5200], [-1400, -9000], [700, 900], [-900, -13500]];
     // downtown towers for the city regions
     {
-      const tr = rand(4242); let tn = 0;
+      const occupied = new Set(), tr = rand(4242); let tn = 0;
       if (c.city) for (const [cx, cz, rad, top] of (c.cityBlocks || CITY)) {
         for (let k = 0; k < 180 && tn < this.towers.count; k++) {
           const a = tr() * 6.28, rr = Math.sqrt(tr()) * rad;
           const x = Math.round((cx + Math.cos(a) * rr) / 38) * 38, z = Math.round((cz + Math.sin(a) * rr) / 38) * 38, h0 = this.height(x, z, key);
           if (h0 < c.water + 2 || (Math.abs(x) < 320 && z > -4300 && z < 2500)) continue;
+          const lot = x + ',' + z;
+          if (occupied.has(lot)) continue;
+          occupied.add(lot);
           const core = 1 - rr / rad, hh = 18 + Math.pow(tr(), 2.2) * top * (0.35 + core * 0.9);
           const w = 16 + tr() * 14;
           d.position.set(x, h0 - 1, z); d.rotation.set(0, 0, 0); d.scale.set(w, hh, w * (0.7 + tr() * 0.5)); d.updateMatrix();
