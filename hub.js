@@ -4,7 +4,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = k => HUB_LINKS[k];
   const ext = (k, label) => `<a href="${L(k)}" target="_blank" rel="noopener">${label} ↗</a>`;
-  const img = (key, alt, cls = '') => `<img class="${cls}" src="assets/renders/${key}.jpg" alt="${esc(alt)}" loading="lazy" onerror="this.onerror=null;this.src='assets/renders/hub-hero.jpg'">`;
+  const img = (key, alt, cls = '') => `<img class="${cls}" src="${key === 'hub-wide' ? 'assets/showcase/terminal.webp' : 'assets/renders/' + key + '.jpg'}" alt="${esc(alt)}" loading="lazy" onerror="this.onerror=null;this.src='assets/renders/hub-hero.jpg'">`;
 
   // ---------------------------------------------------------------- local, rendered fallbacks for remote photos
   const TOPIC_RENDER = { training: 'cockpit', cockpit: 'cockpit', hangar: 'lab-hangar', terrain: 'region-alpine', navigation: 'region-highlands', cabin: 'flight-attendant', weather: 'region-highlands', canyon: 'region-canyon', maintenance: 'technician', ground: 'ramp-agent', coast: 'region-coast', islands: 'region-islands', highlands: 'region-highlands', twilight: 'region-twilight', engine: 'lab-engine', airframe: 'lab-walkaround', alpine: 'region-alpine' };
@@ -115,7 +115,7 @@
     ['arctic', 'Glacier Fjords', 'Stealth bomber · high over the ice fields'],
     ['alpine', 'Alpine Lakes', 'Trainer · cruising the alpine valley'],
   ];
-  const still = k => `assets/renders/key-${k}.jpg`;
+  const still = k => `assets/showcase/key-${k}.webp`;
   const readJSON = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
   window.ffFly = (ac, world) => {
     try { if (ac) localStorage.setItem('ff-sky-aircraft', ac); if (world) localStorage.setItem('flight-world', world); } catch { /* storage blocked */ }
@@ -126,15 +126,15 @@
   window.ffSlide = (i, user) => {
     const hero = document.querySelector('.sp-hero'); if (!hero) return clearInterval(slideTimer);
     const n = SLIDES.length; i = (i + n) % n; hero.dataset.slide = i;
-    hero.querySelectorAll('.sp-slide').forEach((s, j) => {
-      s.classList.toggle('on', j === i);
-      if (s.tagName !== 'VIDEO') return;
-      if (j === i) { s.preload = 'auto'; s.currentTime = 0; s.play().catch(() => { /* autoplay blocked: the poster stays */ }); }
-      else if (j === (i + 1) % n) s.preload = 'auto';          // warm the next clip
-      else s.pause();
-    });
-    const bar = hero.querySelector('.sp-progress i'); if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
+    const reel = hero.querySelector('.ff-reel');
+    reel.pause(); reel.hidden = true;
+    hero.querySelector('.ff-watch').textContent = '▶ Watch gameplay';
+    hero.querySelectorAll('.sp-slide').forEach((s,j) => s.classList.toggle('on', j === i));
     hero.querySelectorAll('.sp-thumb').forEach((s, j) => { s.classList.toggle('on', j === i); s.setAttribute('aria-pressed', j === i); });
+    const strip = hero.querySelector('.sp-thumbs'), active = strip.querySelector('.on');
+    if (strip.scrollWidth > strip.clientWidth) {
+      strip.scrollLeft += active.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - active.offsetWidth) / 2;
+    }
     const cap = hero.querySelector('.sp-caption'); if (cap) cap.textContent = SLIDES[i][2];
     if (user) clearInterval(slideTimer);
   };
@@ -154,16 +154,15 @@
     const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData;
     $('#view').innerHTML = `
 <section class="sp-hero" data-slide="0" aria-label="First Flight">
-  <div class="sp-slides">${SLIDES.map(([k, , alt], i) => motion
-    ? `<video class="sp-slide${i ? '' : ' on'}" poster="${still(k)}" muted playsinline ${i ? 'preload="none"' : 'autoplay preload="auto"'} aria-label="${esc(alt)}" onended="ffSlide(${i + 1})"><source src="assets/video/hero-${k}.webm" type="video/webm"><source src="assets/video/hero-${k}.mp4" type="video/mp4"></video>`
-    : `<img class="sp-slide${i ? '' : ' on'}" src="${still(k)}" alt="${esc(alt)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`).join('')}</div>
+  <div class="sp-slides">${SLIDES.map(([k, , alt], i) => `<img class="sp-slide${i ? '' : ' on'}" src="${still(k)}" alt="${esc(alt)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`).join('')}
+    <video class="ff-reel" hidden muted playsinline aria-label="First Flight gameplay"></video></div>
   <div class="sp-clouds" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="sp-shade"></div>
   <div class="sp-grain" aria-hidden="true"></div>
   <div class="sp-copy">
     <span class="sp-kicker"><b>NEW</b> Sky Challenge update · 12-mission campaign</span>
     <h1>First Flight</h1>
-    <p class="sp-tag">Fly 19 aircraft over 13 hand-built worlds, from a red bridge at Golden Bay to an 8,800 m summit. Then step onto the ramp, into the cabin and up to the cockpit to see what a career in aviation really looks like.</p>
+    <p class="sp-tag">Fly 19 aircraft across 13 worlds. Bank over Golden Bay, race through red rock canyons or try your first solo landing.</p>
     <div class="sp-cta">
       <button class="btn sp-play" onclick="ffFly()">▶ Fly now</button>
       <button class="btn sp-ghost" onclick="go('sim')">◎ Enter the 3D & VR lab</button>
@@ -172,7 +171,7 @@
     <ul class="sp-chips"><li>Free in your browser</li><li>WebXR VR & AR</li><li>Phone VR</li><li>Smart glasses</li><li>Gamepads, flight sticks & yokes</li></ul>
   </div>
   <div class="sp-media">
-    <div class="sp-now"><span class="sp-live">${motion ? '● IN-ENGINE FOOTAGE' : 'IN-ENGINE STILL'}</span><p class="sp-caption">${esc(SLIDES[0][2])}</p>${motion ? '<span class="sp-progress"><i></i></span>' : ''}</div>
+    <div class="sp-now"><button class="ff-watch">▶ Watch gameplay</button><p class="sp-caption">${esc(SLIDES[0][2])}</p></div>
     <div class="sp-thumbs">${SLIDES.map(([k, t], i) => `<button class="sp-thumb${i ? '' : ' on'}" aria-pressed="${!i}" onclick="ffSlide(${i},1)"><img src="${still(k)}" alt="" loading="lazy"><span>${t}</span></button>`).join('')}</div>
   </div>
 </section>
@@ -221,7 +220,7 @@
 
 <section class="sp-shelf" aria-label="Locations">
   <div class="sp-head"><h2 class="sp-h2">Destinations <span>13 locations</span></h2><span class="eyebrow">PICK A WORLD TO FLY IN</span></div>
-  <div class="sp-worlds">${WORLDS.map(([k, n, d, tag], i) => `<button class="world${i === 12 ? ' big' : ''}" onclick="ffFly(null,'${k}')">${img('region-' + k, n)}<span><b>${n}</b><small>${d}</small></span>${tag ? `<em>${tag}</em>` : ''}</button>`).join('')}</div>
+  <div class="sp-worlds">${WORLDS.map(([k, n, d, tag], i) => `<button class="world${i === 12 ? ' big' : ''}" onclick="ffFly(null,'${k}')"><img loading="lazy" src="assets/showcase/${k === 'arctic' ? 'key-arctic' : k}.webp" alt="" onerror="this.onerror=null;this.src='assets/renders/region-${k}.jpg'"><span><b>${n}</b><small>${d}</small></span>${tag ? `<em>${tag}</em>` : ''}</button>`).join('')}</div>
 </section>
 
 <section class="sp-campaign">
@@ -239,9 +238,26 @@
   <article class="card image-card">${img('lab-hangar', 'An aircraft in the First Flight 3D hangar')}<div class="image-card-body"><span class="num">02 / XR TRAINING LAB</span><h3>Practice in 3D and VR</h3><p>Walk the ramp and collect FOD, find cabin safety equipment, explore aircraft systems, and fly 13 locations in 19 aircraft with a campaign, ring races and landing challenges.</p><button class="text-btn" onclick="go('sim')">Enter the lab →</button></div></article>
   <article class="card image-card">${img('cockpit', 'The instrument panel of a training airplane cockpit')}<div class="image-card-body"><span class="num">03 / PILOT ACADEMY</span><h3>Keep your pilot dream flying</h3><p>Ground-school chapters, courses, flashcards, sample tests and an aviation encyclopedia for future pilots.</p><button class="text-btn" onclick="go('learn')">Open the academy →</button></div></article>
 </div>`;
-    if (!motion) return; // still posters only; the player changes them with the thumbnails
-    // a backstop in case a clip cannot play (data saver, decoding errors): advance every 7 s while paused
-    slideTimer = setInterval(() => { const h = document.querySelector('.sp-hero'); if (!h) return clearInterval(slideTimer); const v = h.querySelector('video.sp-slide.on'); if (!v || v.paused || v.error) ffSlide(+h.dataset.slide + 1); }, 7000);
+    const hero = document.querySelector('.sp-hero');
+    const reel = hero.querySelector('.ff-reel'), watch = hero.querySelector('.ff-watch');
+    reel.onended = () => ffSlide(+hero.dataset.slide, true);
+    watch.onclick = () => {
+      clearInterval(slideTimer);
+      if (!reel.hidden) return ffSlide(+hero.dataset.slide, true);
+      const k = SLIDES[+hero.dataset.slide][0];
+      reel.poster = still(k);
+      reel.innerHTML = ['webm','mp4'].map(ext => `<source src="assets/video/hero-${k}.${ext}" type="video/${ext}">`).join('');
+      reel.load(); reel.hidden = false;
+      watch.textContent = '■ Back to artwork';
+      reel.play().catch(err => {
+        if (err.name === 'AbortError') return;
+        reel.hidden = true; watch.textContent = 'Retry gameplay';
+      });
+    };
+    if (motion) slideTimer = setInterval(() => {
+      if (!hero.isConnected) return clearInterval(slideTimer);
+      if (!document.hidden && !hero.matches(':focus-within')) ffSlide(+hero.dataset.slide + 1);
+    }, 8000);
   };
 
   // ---------------------------------------------------------------- HUB HOME
@@ -251,7 +267,7 @@
 <section class="career-hero hub-hero">
   <div><span class="eyebrow">AVIATION CAREERS & NEW-HIRE LEARNING HUB</span><h1>Choose where you’re starting from.</h1><p>Two paths, one goal: reach your first authorized task safely, and keep growing after it. This is a U.S.-focused framework. Employer training, airport access requirements and task-specific authorization determine when someone can work independently.</p>
   <div class="row"><button class="btn gold" onclick="go('new')">I’m new to aviation →</button><button class="btn ghost" onclick="go('experienced')">I have aviation experience →</button></div></div>
-  ${img('hub-wide', 'Overview of an airline stand with an aircraft, jet bridge and baggage carts')}
+  ${img('hub-wide', 'An airliner at the gate at sunrise')}
 </section>
 <div class="hub-grid">
   ${[
