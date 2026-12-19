@@ -1,6 +1,6 @@
 {
   "packageId": "com.pengamepublishing.firstflight",
-  "applicationId": "0",
+  "applicationId": "1437225366150277",
   "host": "mrimagemakers.github.io",
   "name": "First Flight",
   "launcherName": "First Flight",
@@ -23,8 +23,8 @@
     "path": "/home/claude/ff-signing/firstflight.keystore",
     "alias": "android"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "1.0.1",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "unknown",
   "webManifestUrl": "https://mrimagemakers.github.io/FirstFlight/manifest.webmanifest",
@@ -50,5 +50,5 @@
     "fullscreen",
     "standalone"
   ],
-  "appVersion": "1.0.0"
+  "appVersion": "1.0.1"
 }
