@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>File relay</title>
+<p id="s">Sending…</p>
+<script>
+// Hands a file from this site to the page that opened it (used to upload store builds from the developer dashboard).
+const allowed = ['https://developers.meta.com', 'https://sidequestvr.com'];
+const f = new URLSearchParams(location.search).get('f') || '';
+const to = new URLSearchParams(location.search).get('to') || '';
+if (/^[\w./-]+$/.test(f) && allowed.includes(to) && window.opener) {
+  fetch(f).then(r => r.blob()).then(b => { window.opener.postMessage({ name: f.split('/').pop(), blob: b }, to); document.getElementById('s').textContent = 'Sent ' + b.size + ' bytes. You can close this tab.'; });
+} else document.getElementById('s').textContent = 'Nothing to send.';
+</script>
