@@ -23,8 +23,8 @@
     "path": "/home/claude/ff-signing/firstflight.keystore",
     "alias": "android"
   },
-  "appVersionName": "1.0.1",
-  "appVersionCode": 2,
+  "appVersionName": "1.0.2",
+  "appVersionCode": 3,
   "shortcuts": [],
   "generatorApp": "unknown",
   "webManifestUrl": "https://mrimagemakers.github.io/FirstFlight/manifest.webmanifest",
@@ -38,7 +38,7 @@
   "isMetaQuest": true,
   "horizonOSAppMode": "immersive",
   "fullScopeUrl": "https://mrimagemakers.github.io/FirstFlight/",
-  "minSdkVersion": 21,
+  "minSdkVersion": 23,
   "orientation": "landscape",
   "fingerprints": [],
   "additionalTrustedOrigins": [],
@@ -50,5 +50,5 @@
     "fullscreen",
     "standalone"
   ],
-  "appVersion": "1.0.1"
+  "appVersion": "1.0.2"
 }
