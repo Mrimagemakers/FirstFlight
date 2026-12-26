@@ -1280,6 +1280,11 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       lab.camera.lookAt(this.plane.position.x, this.plane.position.y + 1, this.plane.position.z);
     }
     if (this.game && this.game.ac.model !== 'trainer') this.cockpit.visible = false; // other aircraft fly from a pilot-eye camera
+    // their own cockpits (fighter, airliner flight deck, classic and open cockpits): see models/cockpits.js
+    const pit = this.game?.pit();
+    const pitOn = !!pit && this.view === 'cockpit' && !(lab.renderer.xr.isPresenting && this.view === 'chase');
+    this.game?.pitView(pitOn);
+    if (pitOn) pit.userData.update(s, this.running ? this.inp : null, dt);
     this.game?.update(dt);
     this.modes?.update(dt);
     // water + windsock + clouds

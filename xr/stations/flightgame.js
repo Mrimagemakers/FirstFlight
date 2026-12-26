@@ -11,6 +11,7 @@ import { record as recordFlight } from '../rank.js';
 import { fighterSpec, fighterPhysics, FIGHTER_SEEDS, STEALTH_SPEC } from '../models/fighters.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { polishAircraft } from '../look.js';
+import { buildCockpitFor, PIT_TYPE, PIT_EYE_X } from '../models/cockpits.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // ------------------------------------------------------------------ drop-in aircraft models
@@ -358,6 +359,7 @@ export class SkyGame {
   get ac() { return AIRCRAFT[this.st.aircraft] || AIRCRAFT.trainer; }
 
   setAircraft(id) {
+    this.pitShow?.();
     const st = this.st, a = AIRCRAFT[id] || AIRCRAFT.trainer;
     st.aircraft = AIRCRAFT[id] ? id : 'trainer';
     try { localStorage.setItem('ff-sky-aircraft', st.aircraft); } catch { /* ignore */ }
@@ -395,9 +397,46 @@ export class SkyGame {
     // cockpit interior only for the light aircraft; jets use a nose camera
     if ((jet || craft) && st.view === 'cockpit') st.cockpit.visible = false;
     st.eye = jet || craft ? new THREE.Vector3(...a.eye) : new THREE.Vector3(-0.27, 0.64, -0.16);
+    // a full cockpit around the pilot's eye for the aircraft that used to fly from a bare nose camera
+    this.pits ||= {};
+    for (const p of Object.values(this.pits)) p.visible = false;
+    if (PIT_TYPE[st.aircraft] && (jet || craft)) {
+      const k = st.aircraft;
+      if (k === 'mystery' && this.pits.mystery) { st.plane.remove(this.pits.mystery); delete this.pits.mystery; }
+      if (PIT_EYE_X[k] !== undefined) st.eye.x = PIT_EYE_X[k] * (a.scale && a.model === 'jet' ? Math.max(0.75, a.scale * 1.6) : 1);
+      if (PIT_TYPE[k] === 'open') st.eye.add(new THREE.Vector3(0, 0.16, -0.3)); // sit up in the open cockpit, clear of the turtle deck
+      if (!this.pits[k]) { const p = buildCockpitFor(k); if (p) { st.plane.add(p); this.pits[k] = p; } }
+      this.pits[k]?.position.copy(st.eye);
+    }
+    this.pitHidden = null; // recompute which outside parts block the cockpit view
     if (st.lab) st.setView(st.view);
     this.smokeOn = !!a.smoke;
   }
+
+  /** The cockpit for the current aircraft, if it has one of the new ones. */
+  pit() { return this.pits?.[this.st.aircraft] || null; }
+  /** In first person, hide small outside parts around the pilot (canopy frames, pilot figures, seats) that would sit inside the new cockpit. */
+  pitView(on) {
+    const pit = this.pit();
+    const key = this.st.aircraft + (this.custom?.[this.st.aircraft] ? '+c' : '');
+    if (on && pit && this.pitHiddenKey !== key) {
+      this.pitShow();
+      const type = pit.userData.type, R = { fighter: 0.9, glass: 3.2, classic: 0.8, open: 1.0 }[type], maxDim = { fighter: 1e9, glass: 7, classic: 1e9, open: 1.6 }[type];
+      const plane = this.st.plane; plane.updateMatrixWorld(true);
+      const eye = this.st.eye.clone().applyMatrix4(plane.matrixWorld), box = new THREE.Box3(), sz = new THREE.Vector3();
+      this.pitHidden = [];
+      const roots = [this.builtIn(), this.custom?.[this.st.aircraft]].filter(Boolean);
+      for (const r of roots) r.traverse(o => {
+        if (!o.isMesh || !o.visible || pit === o || pit.getObjectById(o.id)) return;
+        box.setFromObject(o); box.getSize(sz);
+        if (box.distanceToPoint(eye) < R && Math.max(sz.x, sz.y, sz.z) < maxDim) { o.visible = false; this.pitHidden.push(o); }
+      });
+      this.pitHiddenKey = key;
+    }
+    if (!on) this.pitShow();
+    if (pit) pit.visible = on;
+  }
+  pitShow() { for (const o of this.pitHidden || []) o.visible = true; this.pitHidden = null; this.pitHiddenKey = null; }
 
   /** The built-in model for the current aircraft (the shared trainer for the light aircraft). */
   builtIn(key = this.st.aircraft) { return this.models[key] || this.st.trainer.root; }
