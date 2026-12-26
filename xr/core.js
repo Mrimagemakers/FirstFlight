@@ -6,10 +6,12 @@ import { DesktopControls, XRControls } from './controls.js';
 import { Hotspots } from './hotspots.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 import { Post } from './post.js';
+import { heightFog } from './look.js';
 import { settings, quality, onSettings } from './settings.js';
 import { audio } from './audio.js';
 
-const ASSET = new URL('./assets/', import.meta.url).href;
+// FF_ROOT (set by a preview copy of the page) points shared files at the main site
+const ASSET = window.FF_ROOT ? window.FF_ROOT + 'xr/assets/' : new URL('./assets/', import.meta.url).href;
 
 export class Lab {
   constructor({ host, ui }) {
@@ -209,7 +211,8 @@ export class Lab {
     this.fill.intensity = o.sunIntensity * 0.105;
     this.rim.color.set(o.sunColor);
     this.rim.intensity = quality().post ? o.sunIntensity * 0.16 : 0;
-    this.scene.fog = o.fog ? (o.fog.length === 2 ? new THREE.FogExp2(o.fog[0], o.fog[1]) : new THREE.Fog(o.fog[0], o.fog[1], o.fog[2])) : null;
+    // two-number fog: height fog that thins with altitude and glows towards the sun (see look.js)
+    this.scene.fog = o.fog ? (o.fog.length === 2 ? (o.heightFog === false ? new THREE.FogExp2(o.fog[0], o.fog[1]) : heightFog(o.fog[0], o.fog[1] * (o.fogScale ?? 1), o.azimuth, THREE.MathUtils.radToDeg(elevation))) : new THREE.Fog(o.fog[0], o.fog[1], o.fog[2])) : null;
     this.atmosphere = o;
   }
 
@@ -370,7 +373,7 @@ export class Lab {
   /** Station-specific post settings merged with the player's graphics settings. */
   updatePost() {
     const q = quality(), st = this.station?.post || {};
-    this.post.configure({ enabled: q.post, ao: q.ao && settings.ao && st.ao !== false, bloom: settings.bloom && st.bloom !== false, smaa: q.smaa, msaa: q.msaa, aoSamples: q.aoSamples, aoRadius: st.aoRadius ?? 0.6, bloomStrength: st.bloomStrength ?? 0.22, warmth: st.warmth ?? 0, vignette: st.vignette ?? 0.28 });
+    this.post.configure({ enabled: q.post, ao: q.ao && settings.ao && st.ao !== false, bloom: settings.bloom && st.bloom !== false, smaa: q.smaa, msaa: q.msaa, aoSamples: q.aoSamples, aoRadius: st.aoRadius ?? 0.6, bloomStrength: st.bloomStrength ?? 0.22, bloomThreshold: st.bloomThreshold, bloomRadius: st.bloomRadius, warmth: st.warmth ?? 0, vignette: st.vignette ?? 0.28, saturation: st.saturation, contrast: st.contrast, split: st.split });
   }
 
   frame() {
@@ -400,5 +403,7 @@ export class Lab {
     if (this.cardboard?.active) this.cardboard.render();
     else if (!this.renderer.xr.isPresenting && this.post.enabled) this.post.render(dt);
     else this.renderer.render(this.scene, this.camera);
+    // one-shot hooks that need the frame just drawn (photos read the canvas here)
+    if (this.afterRender) { const f = this.afterRender; this.afterRender = null; try { f(); } catch (e) { console.warn(e); } }
   }
 }

@@ -46,20 +46,40 @@
   const label = $('.label'); if (label) label.remove();
   const bottom = $('.aside-bottom'); if (bottom) bottom.innerHTML = '<span class="badge">CAREERS · XR · ACADEMY</span><p>Explore aviation work.<br>Practice it safely in 3D and VR.</p><small>U.S.-focused learning framework</small>';
   const header = $('header');
-  header.innerHTML = `<div class="hdr-l"><span class="hdr-crumb">FIRST FLIGHT <i>/</i></span><b id="hdrTitle">Welcome</b></div>
-<div class="hdr-r"><span class="hdr-meta"><i></i>19 aircraft · 13 locations · VR ready</span><button class="hdr-link" onclick="go('hub')">Careers</button><button class="hdr-link" onclick="go('sim')">3D & VR lab</button><button class="btn hdr-fly" onclick="ffFly()">▶ Fly now</button></div>`;
+  // One row of five destinations replaces the long sidebar. Careers and Academy pages get their own tab row.
+  const SECTION = { careers: groups[1][1].map(x => x[0]).concat(['hub']), academy: groups[3][1].map(x => x[0]) };
+  const sectionOf = p => SECTION.careers.includes(p) ? 'careers' : SECTION.academy.includes(p) ? 'academy' : p === 'leaderboard' ? 'leaderboard' : 'play';
+  document.body.classList.add('ff-top');
+  header.innerHTML = `<div class="tn-l"><button class="tn-brand" onclick="go('home')" aria-label="First Flight home">↗ <b>FIRST FLIGHT</b></button>
+<div class="tn" role="navigation" aria-label="Main"><button data-sec="play" onclick="go('home')">Play</button><button data-sec="online" onclick="ffOnline()">Fly online</button><button data-sec="leaderboard" onclick="go('leaderboard')">Leaderboard</button><button data-sec="careers" onclick="go('hub')">Careers</button><button data-sec="academy" onclick="go('learn')">Academy</button></div></div>
+<div class="hdr-r"><span class="tn-rank" id="tnRank"></span><button class="btn hdr-fly" onclick="ffFly()">▶ Play free</button></div>
+<div class="subnav" id="subnav" hidden></div>`;
   const pageTitles = Object.fromEntries(groups.flatMap(([, items]) => items.map(([p, , t]) => [p, t])));
-  const setHeader = () => { const t = $('#hdrTitle'); if (!t) return; const b = document.querySelector(`nav button[data-page="${page}"]`); t.textContent = pageTitles[page] || (b ? b.textContent.trim() : 'First Flight'); };
+  const setHeader = () => {
+    const sec = sectionOf(page);
+    header.querySelectorAll('.tn button').forEach(b => b.classList.toggle('on', b.dataset.sec === sec));
+    const sub = $('#subnav'), list = sec === 'careers' ? [['hub', 'Overview'], ...groups[1][1].map(([p, , t]) => [p, t])] : sec === 'academy' ? groups[3][1].map(([p, , t]) => [p, t]) : null;
+    sub.hidden = !list;
+    if (list) { sub.innerHTML = list.map(([p, t]) => `<button class="${p === page ? 'on' : ''}" onclick="go('${p}')">${esc(t)}</button>`).join(''); sub.querySelector('.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }
+    try { const pp = JSON.parse(localStorage.getItem('ff-pilot') || 'null'); const r = $('#tnRank'); if (pp && r) r.textContent = `${pp.callsign} · ${(pp.xp | 0).toLocaleString()} XP`; } catch { /* ignore */ }
+    document.title = page === 'home' ? 'First Flight | Fly free in your browser and VR' : `${pageTitles[page] || 'First Flight'} | First Flight`;
+  };
   addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 8), { passive: true });
-  $('aside').insertAdjacentHTML('afterbegin', '<button class="menu-btn" aria-label="Open navigation" onclick="document.body.classList.toggle(\'nav-open\')">☰</button>');
   $('footer').innerHTML = `<div class="ft-top">
   <div class="ft-brand"><b>↗ FIRST FLIGHT</b><p>Aviation careers, new-hire learning and a 3D & VR flight game, free in your browser.</p><button class="btn hdr-fly" onclick="ffFly()">▶ Fly now</button></div>
-  <nav class="ft-col" aria-label="Play"><h4>Play</h4><button onclick="ffFly()">Free flight</button><button onclick="ffCampaign()">Campaign</button><button onclick="go('leaderboard')">Leaderboard & ranks</button><button onclick="go('sim')">3D & VR lab</button><button onclick="go('ar')">AR aircraft explorer</button></nav>
+  <nav class="ft-col" aria-label="Play"><h4>Play</h4><button onclick="ffFly()">Free flight</button><button onclick="ffOnline()">Fly online</button><button onclick="ffCampaign()">Campaign</button><button onclick="go('leaderboard')">Leaderboard & ranks</button><button onclick="go('sim')">3D & VR lab</button><button onclick="go('ar')">AR aircraft explorer</button></nav>
   <nav class="ft-col" aria-label="Careers"><h4>Careers</h4><button onclick="go('new')">New to aviation</button><button onclick="go('paths')">Career paths</button><button onclick="go('onboarding')">First 90 days</button><button onclick="go('jobs')">Job search</button></nav>
   <nav class="ft-col" aria-label="Academy"><h4>Academy</h4><button onclick="go('learn')">Pilot handbook</button><button onclick="go('courses')">Courses</button><button onclick="go('quiz')">Knowledge check</button><button onclick="go('encyclopedia')">Encyclopedia</button></nav>
+  <div class="ft-col"><h4>Follow</h4><div class="ft-social" id="ftSocial"></div></div>
   <div class="ft-col"><h4>Plays on</h4><ul class="ft-plat"><li>Desktop browsers</li><li>Phones & tablets</li><li>WebXR VR & AR headsets</li><li>Phone VR viewers</li><li>Smart glasses</li><li>Xbox, PlayStation & Switch pads</li><li>Flight sticks, yokes & pedals</li></ul></div>
 </div>
 <div class="ft-legal"><p>Educational exploration only. This hub does not issue certificates, airport access, employment qualifications or flight-training credit. Employer training, airport access requirements and task-specific authorization determine when someone can work independently. Simplified simulations; real aircraft fly very differently, so learn real procedures from your employer, airline or instructor and the approved documentation.</p><p class="ft-credit">© First Flight · 3D lab lighting uses CC0 HDR imagery from Poly Haven · Built with three.js and WebXR</p></div>`;
+
+  {
+    const S = typeof HUB_SOCIAL === 'object' ? HUB_SOCIAL : {}, names = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', x: 'X', facebook: 'Facebook', linkedin: 'LinkedIn' };
+    const links = Object.entries(S).filter(([, u]) => /^https:\/\//.test(u || '')).map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener me">${names[k] || esc(k)}</a>`);
+    const el = $('#ftSocial'); if (el) { if (links.length) el.innerHTML = links.join(''); else el.closest('.ft-col').remove(); }
+  }
 
   // ---------------------------------------------------------------- shared bits
   const hubProgress = () => {
@@ -117,11 +137,13 @@
   ];
   const still = k => `assets/showcase/key-${k}.webp`;
   const readJSON = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
-  window.ffFly = (ac, world) => {
+  const launch = mode => { location.href = `${window.FF_LAB || 'lab.html'}${mode ? '?mode=' + mode : ''}#flight`; };
+  window.ffFly = (ac, world, mode) => {
     try { if (ac) localStorage.setItem('ff-sky-aircraft', ac); if (world) localStorage.setItem('flight-world', world); } catch { /* storage blocked */ }
-    openLab3D('flight');
+    launch(mode || '');
   };
-  window.ffCampaign = () => { try { localStorage.setItem('ff-sky-open', 'campaign'); } catch { /* ignore */ } openLab3D('flight'); };
+  window.ffOnline = () => launch('online');
+  window.ffCampaign = () => launch('campaign');
   let slideTimer = 0;
   window.ffSlide = (i, user) => {
     const hero = document.querySelector('.sp-hero'); if (!hero) return clearInterval(slideTimer);
@@ -142,122 +164,86 @@
   const ring = (v, max) => `<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18"/><circle cx="22" cy="22" r="18" style="stroke-dasharray:${(Math.min(1, v / (max || 1)) * 113.1).toFixed(1)} 113.1"/></svg>`;
 
   // ---------------------------------------------------------------- WELCOME (home) · store-page layout
+  const MODES = [
+    ['free', '✈', 'Free flight', 'No rings, no clock. Pick a plane and a world and just fly.', 'key-alpine'],
+    ['online', '🏁', 'Race online', 'Live ring races against other pilots. Quick match or a private room.', 'key-canyon'],
+    ['online', '🤝', 'Fly together', 'Bring friends with a room code. Formation flying, shared tours, an AI wingman.', 'key-bay'],
+    ['sims', '🎓', 'Flight sims', 'Engine failure, crosswind, night and low-visibility landings, mountain turbulence.', 'key-arctic'],
+    ['tours', '🗺', 'Scenic tours', 'Guided flights past bridges, volcanoes and an 8,800 m summit.', 'key-himalaya'],
+  ];
   home = function () {
-    const p = hubProgress();
     const camp = readJSON('ff-sky-campaign');
-    const stars = Object.values(camp).reduce((s, v) => s + (+v || 0), 0);
     const flown = Object.keys(camp).length;
-    const records = Object.keys(readJSON('ff-sky-best')).length;
     let lastAc = 'trainer'; try { lastAc = localStorage.getItem('ff-sky-aircraft') || 'trainer'; } catch { /* ignore */ }
-    const nextMission = Math.min(flown, CAMPAIGN_LIST.length - 1);
     clearInterval(slideTimer);
     const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData;
     $('#view').innerHTML = `
-<section class="sp-hero" data-slide="0" aria-label="First Flight">
+<section class="sp-hero hx" data-slide="0" aria-label="First Flight">
   <div class="sp-slides">${SLIDES.map(([k, , alt], i) => `<img class="sp-slide${i ? '' : ' on'}" src="${still(k)}" alt="${esc(alt)}" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`).join('')}
-    <video class="ff-reel" hidden muted playsinline aria-label="First Flight gameplay"></video></div>
+    <video class="ff-reel" ${motion ? 'autoplay' : ''} muted playsinline loop aria-hidden="true"></video></div>
   <div class="sp-clouds" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="sp-shade"></div>
   <div class="sp-grain" aria-hidden="true"></div>
-  <div class="sp-copy">
-    <span class="sp-kicker"><b>NEW</b> Sky Challenge update · 12-mission campaign</span>
+  <div class="hx-copy">
+    <span class="sp-kicker"><b>NEW</b> Online races · flight sims · scenic tours</span>
     <h1>First Flight</h1>
-    <p class="sp-tag">Fly 19 aircraft across 13 worlds. Bank over Golden Bay, race through red rock canyons or try your first solo landing.</p>
-    <div class="sp-cta">
-      <button class="btn sp-play" onclick="ffFly()">▶ Fly now</button>
-      <button class="btn sp-ghost" onclick="go('sim')">◎ Enter the 3D & VR lab</button>
-      <button class="btn sp-ghost" onclick="go('hub')">Explore careers →</button>
-    </div>
-    <ul class="sp-chips"><li>Free in your browser</li><li>WebXR VR & AR</li><li>Phone VR</li><li>Smart glasses</li><li>Gamepads, flight sticks & yokes</li></ul>
+    <p class="sp-tag">Fly 19 aircraft over 13 worlds. Race your friends, hold formation, or bring a jumbo down at Golden Bay. Free in your browser and in VR.</p>
+    <div class="sp-cta"><button class="btn sp-play big" onclick="ffFly()">▶ Play free</button><button class="btn sp-ghost big" onclick="ffOnline()">🌐 Fly with friends</button></div>
   </div>
-  <div class="sp-media">
-    <div class="sp-now"><button class="ff-watch">▶ Watch gameplay</button><p class="sp-caption">${esc(SLIDES[0][2])}</p></div>
-    <div class="sp-thumbs">${SLIDES.map(([k, t], i) => `<button class="sp-thumb${i ? '' : ' on'}" aria-pressed="${!i}" onclick="ffSlide(${i},1)"><img src="${still(k)}" alt="" loading="lazy"><span>${t}</span></button>`).join('')}</div>
-  </div>
+  <div class="hx-dots" role="tablist" aria-label="Gameplay scenes">${SLIDES.map(([, t], i) => `<button class="${i ? '' : 'on'}" aria-label="${esc(t)}" onclick="ffSlide(${i},1)"></button>`).join('')}<span class="sp-caption">${esc(SLIDES[0][2])}</span></div>
 </section>
 
-<div class="sp-body">
-  <section class="sp-main">
-    <div class="sp-features">
-      <article><span class="sp-ico">✈</span><b>19 aircraft</b><small>Ultralight to jumbo, biplane to afterburning fighters and a stealth flying wing, each with its own handling and sound.</small></article>
-      <article><span class="sp-ico">⛰</span><b>13 locations</b><small>Mountains, canyons, fjords, islands, cities and a bay with a 2 km suspension bridge.</small></article>
-      <article><span class="sp-ico">◉</span><b>HD cockpit</b><small>Crisp, backlit gauges with metal bezels and glass reflections on high quality settings.</small></article>
-      <article><span class="sp-ico">★</span><b>Campaign & challenges</b><small>12 missions to earn up to 36 stars, plus ring races, star hunts and landing challenges.</small></article>
-    </div>
-    <h2 class="sp-h2">About this game</h2>
-    <p class="sp-about">First Flight pairs an arcade-friendly flight game with an aviation careers hub. Race through rings on real training routes, hunt stars over the dunes, or bring a heavy jet down onto the centre line. When you land, explore the jobs that keep aircraft flying and practise them in 3D: walk the ramp, find cabin safety equipment and open up an engine in the hangar.</p>
-    <p class="sp-about muted">A simplified flight model built for learning and fun. Real aircraft fly very differently; it is not a certified simulator or training device.</p>
-  </section>
-  <div class="sp-side">
-    <dl>
-      <div><dt>Price</dt><dd>Free</dd></div>
-      <div><dt>Genre</dt><dd>Flight, simulation, education</dd></div>
-      <div><dt>Game modes</dt><dd>Single player · campaign · free flight</dd></div>
-      <div><dt>Play on</dt><dd>Desktop, phone & tablet, WebXR headsets, phone VR, smart glasses</dd></div>
-      <div><dt>Controls</dt><dd>Keyboard & mouse, touch, phone tilt, VR controllers, gamepads (Xbox, PlayStation, Switch), flight sticks, yokes, throttles & rudder pedals, head gaze</dd></div>
-      <div><dt>Play area</dt><dd>Seated or standing</dd></div>
-      <div><dt>Language</dt><dd>English</dd></div>
-    </dl>
-    <button class="btn sp-play wide" onclick="ffFly()">▶ Fly now</button>
-  </div>
-</div>
-
-<section class="sp-deck" aria-label="Your dashboard">
-  <div class="sp-head"><h2 class="sp-h2">Your flight deck</h2><span class="eyebrow">PROGRESS SAVED ON THIS DEVICE</span></div>
-  <div class="sp-dash">
-    <button class="dash-card hot" onclick="ffCampaign()">${ring(stars, 36)}<span><b>${stars}<small>/36</small></b><em>Campaign stars</em><small>Next: ${esc(CAMPAIGN_LIST[nextMission])}</small></span></button>
-    <div class="dash-card">${ring(flown, 12)}<span><b>${flown}<small>/12</small></b><em>Missions flown</em><small>${records} best time${records === 1 ? '' : 's'} on record</small></span></div>
-    <div class="dash-card">${ring(p.xrTasks, 47)}<span><b>${p.xrTasks}</b><em>3D training tasks</em><small>Ramp, cabin, walkaround & hangar</small></span></div>
-    <button class="dash-card" onclick="go('onboarding')">${ring(p.stages, HUB_STAGES.length)}<span><b>${p.stages}<small>/${HUB_STAGES.length}</small></b><em>New-hire stages</em><small>First 90 days plan</small></span></button>
-    <button class="dash-card" onclick="go('scenarios')">${ring(p.scenarios, HUB_SCENARIOS.length)}<span><b>${p.scenarios}<small>/${HUB_SCENARIOS.length}</small></b><em>Orientation scenarios</em><small>Practise each in 3D</small></span></button>
-  </div>
+<section class="hx-modes" aria-label="Ways to fly">
+  ${MODES.map(([m, i, t, d, im]) => `<button class="hx-mode" onclick="ffFly(null,null,'${m}')"><img src="${still(im.replace('key-', ''))}" alt="" loading="lazy"><span><em>${i}</em><b>${t}</b><small>${d}</small></span></button>`).join('')}
 </section>
 
 <section class="sp-shelf" aria-label="Hangar">
-  <div class="sp-head"><h2 class="sp-h2">The hangar <span>19 aircraft</span></h2><span class="eyebrow">CHOOSE ONE TO FLY · PROMOTIONAL ART</span></div>
-  <div class="sp-row">${FLEET.map(([k, n, c, v, r, d]) => `<button class="ac-card${k === lastAc ? ' last' : ''}" onclick="ffFly('${k}')"><img width="640" height="360" loading="lazy" decoding="async" src="assets/fleet/${k}.webp" alt="${esc(n)} promotional artwork" onerror="this.onerror=null;this.src='assets/renders/ac-${k}.jpg'"><span class="ac-body"><em>${c}</em><b>${n}</b><small>${d}</small><span class="ac-stats"><label>Speed${bar(v, 680)}</label><label>Agility${bar(r, 175)}</label></span></span>${k === lastAc ? '<span class="ac-flag">Last flown</span>' : ''}</button>`).join('')}</div>
+  <div class="sp-head"><h2 class="sp-h2">The hangar <span>19 aircraft</span></h2><span class="eyebrow">TAP ONE TO FLY IT</span></div>
+  <div class="sp-row">${FLEET.map(([k, n, c, v, r, d]) => `<button class="ac-card${k === lastAc ? ' last' : ''}" onclick="ffFly('${k}')"><img width="640" height="360" loading="lazy" decoding="async" src="assets/fleet/${k}.webp" alt="${esc(n)} promotional artwork" onerror="this.onerror=null;this.src='assets/renders/ac-${k}.jpg'"><span class="ac-body"><em>${c}</em><b>${n}</b><span class="ac-stats"><label>Speed${bar(v, 680)}</label><label>Agility${bar(r, 175)}</label></span></span>${k === lastAc ? '<span class="ac-flag">Last flown</span>' : ''}</button>`).join('')}</div>
 </section>
 
 <section class="sp-shelf" aria-label="Locations">
-  <div class="sp-head"><h2 class="sp-h2">Destinations <span>13 locations</span></h2><span class="eyebrow">PICK A WORLD TO FLY IN</span></div>
-  <div class="sp-worlds">${WORLDS.map(([k, n, d, tag], i) => `<button class="world${i === 12 ? ' big' : ''}" onclick="ffFly(null,'${k}')"><img loading="lazy" src="assets/showcase/${k === 'arctic' ? 'key-arctic' : k}.webp" alt="" onerror="this.onerror=null;this.src='assets/renders/region-${k}.jpg'"><span><b>${n}</b><small>${d}</small></span>${tag ? `<em>${tag}</em>` : ''}</button>`).join('')}</div>
+  <div class="sp-head"><h2 class="sp-h2">Destinations <span>13 worlds</span></h2><span class="eyebrow">TAP ONE TO FLY THERE</span></div>
+  <div class="sp-worlds hx-worlds">${WORLDS.map(([k, n, d, tag]) => `<button class="world" onclick="ffFly(null,'${k}')"><img loading="lazy" src="assets/showcase/${k === 'arctic' ? 'key-arctic' : k}.webp" alt="" onerror="this.onerror=null;this.src='assets/renders/region-${k}.jpg'"><span><b>${n}</b><small>${d}</small></span>${tag ? `<em>${tag}</em>` : ''}</button>`).join('')}</div>
 </section>
 
-<section class="sp-campaign">
-  <div class="sp-camp-copy"><span class="eyebrow">CAMPAIGN</span><h2>Twelve missions. Thirty-six stars.</h2><p>Start with a first solo circuit in the trainer and work up to a jumbo arrival at Golden Bay, a night star hunt in the strike fighter and a final check ride at blue hour. Each mission unlocks the next.</p><button class="btn sp-play" onclick="ffCampaign()">▶ ${flown ? 'Continue' : 'Start'} the campaign</button></div>
-  <ol class="sp-missions">${CAMPAIGN_LIST.map((t, i) => { const s = +camp[i] || 0; const lock = i > flown; return `<li class="${lock ? 'lock' : s ? 'done' : 'open'}"><span>${String(i + 1).padStart(2, '0')}</span><b>${esc(t)}</b><i>${lock ? '🔒' : '★'.repeat(s) + '☆'.repeat(3 - s)}</i></li>`; }).join('')}</ol>
+<section class="hx-split">
+  <div class="sp-campaign hx-camp"><div class="sp-camp-copy"><span class="eyebrow">CAMPAIGN</span><h2>Twelve missions. Thirty-six stars.</h2><p>From a first solo circuit to a jumbo arrival at Golden Bay. Each mission unlocks the next.</p><button class="btn sp-play" onclick="ffCampaign()">▶ ${flown ? 'Continue' : 'Start'} the campaign</button></div></div>
+  <div class="hx-board"><div class="sp-head"><h2 class="sp-h2">Top pilots</h2><button class="text-btn" onclick="go('leaderboard')">Full leaderboard →</button></div><ol id="hxTop"><li class="lb-wait">Loading…</li></ol></div>
 </section>
 
-<div class="section-head"><h2>Beyond the cockpit</h2><span class="eyebrow muted">EXPLORE · PREPARE · PRACTICE</span></div>
-<div class="start-cards sp-start">
-  <button class="start-card" onclick="go('new')"><span class="sc-num">01</span><b>I’m new to aviation</b><small>Explore entry-level roles, build an application plan and get ready for Day 1.</small><em>Start here →</em></button>
-  <button class="start-card dark" onclick="go('experienced')"><span class="sc-num">02</span><b>I have aviation experience</b><small>Plan your next role, complete a gap assessment and move up with confidence.</small><em>Continue →</em></button>
-</div>
-<div class="pillars">
-  <article class="card image-card">${img('ramp-agent', 'A ramp service view with a belt loader at an open cargo door')}<div class="image-card-body"><span class="num">01 / CAREERS & NEW HIRES</span><h3>Plan your aviation career</h3><p>Six entry-level roles, nine experienced paths, a 90-day new-hire plan, a Day-1 agenda, practical tools and a full aviation maintenance center.</p><button class="text-btn" onclick="go('hub')">Open the hub →</button> <button class="text-btn" onclick="go('mx')">Maintenance center →</button></div></article>
-  <article class="card image-card">${img('lab-hangar', 'An aircraft in the First Flight 3D hangar')}<div class="image-card-body"><span class="num">02 / XR TRAINING LAB</span><h3>Practice in 3D and VR</h3><p>Walk the ramp and collect FOD, find cabin safety equipment, explore aircraft systems, and fly 13 locations in 19 aircraft with a campaign, ring races and landing challenges.</p><button class="text-btn" onclick="go('sim')">Enter the lab →</button></div></article>
-  <article class="card image-card">${img('cockpit', 'The instrument panel of a training airplane cockpit')}<div class="image-card-body"><span class="num">03 / PILOT ACADEMY</span><h3>Keep your pilot dream flying</h3><p>Ground-school chapters, courses, flashcards, sample tests and an aviation encyclopedia for future pilots.</p><button class="text-btn" onclick="go('learn')">Open the academy →</button></div></article>
-</div>`;
+<section class="hx-more" aria-label="Beyond the cockpit">
+  <button onclick="go('hub')">${img('ramp-agent', '')}<span><em>CAREERS</em><b>Plan an aviation career</b><small>Entry-level roles, experienced paths, a 90-day plan and job search.</small></span></button>
+  <button onclick="go('sim')">${img('lab-hangar', '')}<span><em>3D & VR LAB</em><b>Practice the job</b><small>Walk the ramp, check the cabin, open an engine in the hangar.</small></span></button>
+  <button onclick="go('learn')">${img('cockpit', '')}<span><em>ACADEMY</em><b>Ground school</b><small>Handbook, courses, flashcards and an aviation encyclopedia.</small></span></button>
+</section>`;
     const hero = document.querySelector('.sp-hero');
-    const reel = hero.querySelector('.ff-reel'), watch = hero.querySelector('.ff-watch');
-    reel.onended = () => ffSlide(+hero.dataset.slide, true);
-    watch.onclick = () => {
-      clearInterval(slideTimer);
-      if (!reel.hidden) return ffSlide(+hero.dataset.slide, true);
-      const k = SLIDES[+hero.dataset.slide][0];
-      reel.poster = still(k);
-      reel.innerHTML = ['webm','mp4'].map(ext => `<source src="assets/video/hero-${k}.${ext}" type="video/${ext}">`).join('');
+    const reel = hero.querySelector('.ff-reel');
+    const playReel = i => {
+      if (!motion) return;
+      const k = SLIDES[i][0];
+      reel.innerHTML = ['webm', 'mp4'].map(ext => `<source src="assets/video/hero-${k}.${ext}" type="video/${ext}">`).join('');
       reel.load(); reel.hidden = false;
-      watch.textContent = '■ Back to artwork';
-      reel.play().catch(err => {
-        if (err.name === 'AbortError') return;
-        reel.hidden = true; watch.textContent = 'Retry gameplay';
-      });
+      reel.play().then(() => hero.classList.add('playing')).catch(() => { reel.hidden = true; });
     };
-    if (motion) slideTimer = setInterval(() => {
+    window.ffSlide = (i, user) => {
       if (!hero.isConnected) return clearInterval(slideTimer);
-      if (!document.hidden && !hero.matches(':focus-within')) ffSlide(+hero.dataset.slide + 1);
-    }, 8000);
+      const n = SLIDES.length; i = (i + n) % n; hero.dataset.slide = i;
+      hero.querySelectorAll('.sp-slide').forEach((s, j) => s.classList.toggle('on', j === i));
+      hero.querySelectorAll('.hx-dots button').forEach((s, j) => s.classList.toggle('on', j === i));
+      hero.querySelector('.sp-caption').textContent = SLIDES[i][2];
+      hero.classList.remove('playing'); playReel(i);
+      if (user) { clearInterval(slideTimer); slideTimer = setInterval(next, 9000); }
+    };
+    const next = () => { if (!hero.isConnected) return clearInterval(slideTimer); if (!document.hidden) ffSlide(+hero.dataset.slide + 1); };
+    playReel(0);
+    if (motion) slideTimer = setInterval(next, 9000);
+    // top five global pilots
+    Promise.all([import('./xr/leaderboard.js')]).then(async ([L]) => {
+      const b = await L.sync(); const rows = await b.top('xp', 5);
+      const el = document.getElementById('hxTop'); if (!el) return;
+      el.innerHTML = rows.length ? rows.map(r => `<li class="${r.you ? 'you' : ''}"><b>${esc(r.callsign)}</b>${r.bot ? ' <em>AI</em>' : ''}<span>${(r.value | 0).toLocaleString()} XP</span></li>`).join('') : '<li class="lb-wait">Be the first on the board!</li>';
+    }).catch(() => { const el = document.getElementById('hxTop'); if (el) el.innerHTML = '<li class="lb-wait">The board is offline right now.</li>'; });
   };
 
   // ---------------------------------------------------------------- HUB HOME
@@ -544,7 +530,8 @@ ${k === 'mxlog' ? `<div class="note"><strong>Why this log matters</strong><p>${e
 
   // ---------------------------------------------------------------- leaderboard & ranks
   const COURSE_NAMES = { valley: 'Valley run', circuit: 'Airport circuit', turn: 'Heading 120 tour', canyon: 'Low-level dash' };
-  const lb = { tab: 'xp', course: 'valley', ac: '' };
+  const lb = { tab: 'xp', course: 'valley', ac: '', sim: 'engine-out' };
+  const SIM_NAMES = [['engine-out', 'Engine failure'], ['crosswind', 'Crosswind landing'], ['night', 'Night approach'], ['lowvis', 'Low-visibility arrival'], ['heavy', 'Heavy jet arrival'], ['mountain', 'Mountain pass in turbulence']];
   const fmtTime = t => { const m = Math.floor(t / 60), s = (t % 60).toFixed(2).padStart(5, '0'); return m ? `${m}:${s}` : `${s} s`; };
   function leaderboardPage() {
     Promise.all([import('./xr/rank.js'), import('./xr/leaderboard.js')]).then(([R, L]) => drawLeaderboard(R, L)).catch(() => { $('#view').innerHTML = '<div class="note"><p>The leaderboard could not load here.</p></div>'; });
@@ -556,10 +543,10 @@ ${k === 'mxlog' ? `<div class="note"><strong>Why this log matters</strong><p>${e
     const acKeys = FLEET.map(f => f[0]).filter(k => k !== 'mystery');
     if (!lb.ac) lb.ac = Object.keys(p.bests).map(k => k.split(':').pop()).find(k => acKeys.includes(k)) || 'trainer';
     const acName = k => (FLEET.find(f => f[0] === k) || [k, k])[1];
-    const key = lb.tab === 'xp' ? 'xp' : lb.tab === 'race' ? `race:${lb.course}:${lb.ac}` : `${lb.tab}:${lb.ac}`;
-    const tabs = [['xp', 'Pilot ranking'], ['race', 'Ring races'], ['stars', 'Star hunts'], ['landing', 'Landings']];
+    const key = lb.tab === 'xp' ? 'xp' : lb.tab === 'race' ? `race:${lb.course}:${lb.ac}` : lb.tab === 'online' ? `online:${lb.course}` : lb.tab === 'sim' ? `sim:${lb.sim}` : `${lb.tab}:${lb.ac}`;
+    const tabs = [['xp', 'Pilot ranking'], ['online', 'Online races'], ['race', 'Ring races'], ['sim', 'Flight sims'], ['stars', 'Star hunts'], ['landing', 'Landings']];
     $('#view').innerHTML = `<section class="lb">
-  <div class="lb-head"><div><p class="eyebrow">LEADERBOARD & RANKS</p><h1>Climb from Cadet to Sky Legend</h1><p>Every race, star hunt and landing earns XP. Better results earn more, and personal bests and new campaign stars add a bonus.</p></div><button class="btn gold" onclick="ffFly()">▶ Fly to earn XP</button></div>
+  <div class="lb-head"><div><p class="eyebrow">LEADERBOARD & RANKS</p><h1>Climb from Cadet to Sky Legend</h1><p>Every race, online race, flight sim, star hunt and landing earns XP. Better results earn more, and personal bests and new campaign stars add a bonus.</p></div><button class="btn gold" onclick="ffFly()">▶ Fly to earn XP</button></div>
   <div class="lb-grid">
     <article class="lb-card">
       <div class="lb-badge">${esc(rk.badge)}</div>
@@ -572,7 +559,7 @@ ${k === 'mxlog' ? `<div class="note"><strong>Why this log matters</strong><p>${e
     </article>
     <article class="lb-board">
       <div class="lb-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${lb.tab === k}" data-tab="${k}">${t}</button>`).join('')}</div>
-      ${lb.tab === 'xp' ? '' : `<div class="lb-filters">${lb.tab === 'race' ? `<select id="lbCourse" aria-label="Course">${Object.entries(COURSE_NAMES).map(([k, n]) => `<option value="${k}"${k === lb.course ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}<select id="lbAc" aria-label="Aircraft">${acKeys.map(k => `<option value="${k}"${k === lb.ac ? ' selected' : ''}>${esc(acName(k))}</option>`).join('')}</select></div>`}
+      ${lb.tab === 'xp' ? '' : `<div class="lb-filters">${lb.tab === 'race' || lb.tab === 'online' ? `<select id="lbCourse" aria-label="Course">${Object.entries(COURSE_NAMES).map(([k, n]) => `<option value="${k}"${k === lb.course ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}${lb.tab === 'sim' ? `<select id="lbSim" aria-label="Flight sim">${SIM_NAMES.map(([k, n]) => `<option value="${k}"${k === lb.sim ? ' selected' : ''}>${n}</option>`).join('')}</select>` : ''}${lb.tab === 'online' || lb.tab === 'sim' ? '' : `<select id="lbAc" aria-label="Aircraft">${acKeys.map(k => `<option value="${k}"${k === lb.ac ? ' selected' : ''}>${esc(acName(k))}</option>`).join('')}</select>`}</div>`}
       <div id="lbTable"><p class="lb-wait">Loading the board…</p></div>
       <p class="lb-src" id="lbSrc"></p>
     </article>
@@ -582,6 +569,7 @@ ${k === 'mxlog' ? `<div class="note"><strong>Why this log matters</strong><p>${e
     const cs = $('#lbCourse'), as = $('#lbAc');
     if (cs) cs.onchange = () => { lb.course = cs.value; drawLeaderboard(R, L); };
     if (as) as.onchange = () => { lb.ac = as.value; drawLeaderboard(R, L); };
+    const ss = $('#lbSim'); if (ss) ss.onchange = () => { lb.sim = ss.value; drawLeaderboard(R, L); };
     const b = await L.sync();
     let rows; try { rows = await b.top(key, 50); } catch { rows = null; }
     if (page !== 'leaderboard' || !$('#lbTable')) return;

@@ -236,3 +236,19 @@ body.glasses{cursor:crosshair}
 .controls-screen .ghost{background:transparent;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 12px;cursor:pointer}
 .controls-screen{min-width:0}.controls-screen *{min-width:0}
 @media(max-width:640px){.cs-map th:nth-child(3),.cs-map td:nth-child(3){display:none}.cs-tune input[type=range]{max-width:40%}.cs-devices button{flex:1 1 140px;max-width:100%}.cs-dev select,.cs-tune select{min-width:0;max-width:58%}.cs-map td{padding:6px 3px;font-size:12.5px}.cs-btns button{padding:5px 8px;margin-left:2px}.cs-inv{display:block;margin:2px 0 0}.cs-tune label{flex-wrap:wrap}}
+
+/* Flight menu: a short grid of big choices */
+body[data-station="flight"] #pActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+body[data-station="flight"] #pActions button{font-size:13px;padding:11px 12px;border-radius:10px;min-height:42px}
+body[data-station="flight"] #pActions button.primary:first-child{grid-column:1/-1;font-size:14px;padding:13px}
+.ff-sub{color:var(--gold);font-size:12px;letter-spacing:.02em;margin:-2px 0 6px}
+.ff-roster,.ff-results{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px;font-size:12.5px}
+.ff-roster li,.ff-results li{background:rgba(255,255,255,.05);border-radius:8px;padding:6px 9px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ff-roster i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.ff-roster em{font-style:normal;font-size:10px;text-transform:uppercase;letter-spacing:.08em;background:var(--gold);color:var(--ink);border-radius:4px;padding:1px 5px}
+.ff-results{counter-reset:r}
+.ff-results li::before{counter-increment:r;content:counter(r);font-weight:700;color:var(--gold);min-width:16px}
+#pText .warn{color:#ffb4a8}
+/* In the flying game the training-station tabs and the location picker live in the menus instead */
+body[data-station="flight"] #tabs, body[data-station="flight"] #region{display:none}
+body[data-station="flight"] #vrBtn:disabled{display:none}

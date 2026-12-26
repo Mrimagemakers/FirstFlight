@@ -11,14 +11,18 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 // Subtle cinematic grade: vignette, gentle contrast curve and film grain (applied after tone mapping).
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.28 }, grain: { value: 0.025 }, warmth: { value: 0.0 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.28 }, grain: { value: 0.025 }, warmth: { value: 0.0 }, saturation: { value: 1.0 }, contrast: { value: 0.18 }, split: { value: 0.0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float vignette; uniform float grain; uniform float warmth; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float vignette; uniform float grain; uniform float warmth; uniform float saturation; uniform float contrast; uniform float split; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       vec3 col = c.rgb;
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);            // soft S-curve
+      col = mix(col, col * col * (3.0 - 2.0 * col), contrast);        // S-curve
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = max(vec3(0.0), mix(vec3(luma), col, saturation));          // saturation
+      // split toning: teal in the shadows, amber in the highlights (the sun-drenched action-movie look)
+      col += split * (mix(vec3(-0.02, 0.012, 0.035), vec3(0.045, 0.012, -0.04), smoothstep(0.15, 0.75, luma)));
       col += vec3(warmth, warmth * 0.4, -warmth * 0.6) * 0.06;         // grade
       float d = distance(vUv, vec2(0.5));
       col *= 1.0 - smoothstep(0.42, 0.95, d) * vignette;               // vignette
@@ -49,7 +53,7 @@ export class Post {
     this.flags = { ao: true, bloom: true, smaa: true };
   }
 
-  configure({ enabled, ao, bloom, smaa, msaa, aoSamples, aoRadius, bloomStrength, warmth, vignette }) {
+  configure({ enabled, ao, bloom, smaa, msaa, aoSamples, aoRadius, bloomStrength, bloomThreshold, bloomRadius, warmth, vignette, saturation, contrast, split }) {
     if (msaa !== undefined) this.setSamples(msaa);
     if (aoSamples !== undefined && aoSamples !== this.aoSamples) { this.aoSamples = aoSamples; this.gtao.updateGtaoMaterial({ samples: aoSamples }); this.gtao.updatePdMaterial({ samples: Math.max(8, aoSamples) }); }
     if (enabled !== undefined) this.enabled = enabled;
@@ -60,6 +64,9 @@ export class Post {
     if (bloomStrength !== undefined) this.bloom.strength = bloomStrength;
     if (warmth !== undefined) this.grade.uniforms.warmth.value = warmth;
     if (vignette !== undefined) this.grade.uniforms.vignette.value = vignette;
+    const g = this.grade.uniforms;
+    g.saturation.value = saturation ?? 1; g.contrast.value = contrast ?? 0.18; g.split.value = split ?? 0;
+    this.bloom.threshold = bloomThreshold ?? 0.9; this.bloom.radius = bloomRadius ?? 0.55;
   }
 
   /** Multisampled (MSAA) post buffers for clean geometry edges on Ultra. */

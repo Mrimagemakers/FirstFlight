@@ -10,6 +10,7 @@ import { buildCraft, CRAFT_SPECS } from '../models/craft.js';
 import { record as recordFlight } from '../rank.js';
 import { fighterSpec, fighterPhysics, FIGHTER_SEEDS, STEALTH_SPEC } from '../models/fighters.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { polishAircraft } from '../look.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // ------------------------------------------------------------------ drop-in aircraft models
@@ -372,7 +373,7 @@ export class SkyGame {
       this.lab?.ui?.toast?.(`Mystery jet #${seed}`, 'good');
     }
     if (craft && !this.models[st.aircraft]) {
-      const m = buildCraft(CRAFT_SPECS[st.aircraft]);
+      const m = polishAircraft(buildCraft(CRAFT_SPECS[st.aircraft]));
       st.plane.add(m);
       this.models[st.aircraft] = m;
     }
@@ -382,6 +383,7 @@ export class SkyGame {
       ap.root.position.y = -4.0;                 // fuselage centre line on the aircraft origin
       holder.add(ap.root); holder.scale.setScalar(a.scale);
       holder.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+      polishAircraft(holder);
       st.plane.add(holder);
       this.models[st.aircraft] = holder;
     }
@@ -451,6 +453,7 @@ export class SkyGame {
         if (/prop|rotor|fan|blade/i.test(o.name) && !o.isMesh && o.children.length) props.push(o);
       });
       Object.assign(holder.userData, { props, propDiscs, surfaces, glows, spinAxis: e.spinAxis || 'z', keepGear: !!e.keepGear });
+      polishAircraft(holder);
       this.st.plane.add(holder);
       this.custom[key] = holder;
       holder.visible = this.st.aircraft === key;

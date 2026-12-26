@@ -149,3 +149,14 @@ const HUB_JOBS = [
   { title: 'Delta Flight Attendant Careers', text: 'Delta describes seven weeks of onsite initial training in Atlanta. Other employers differ.', link: 'deltaFA' },
   { title: 'United Airlines Careers', text: 'United’s portal includes ramp, maintenance, and flight attendant categories.', link: 'united' },
 ];
+
+// PenGame's social profiles for the "Follow" links in the footer. Paste a full https:// link to show one;
+// empty ones stay hidden.
+const HUB_SOCIAL = {
+  instagram: '',
+  tiktok: '',
+  youtube: '',
+  x: '',
+  facebook: '',
+  linkedin: '',
+};
