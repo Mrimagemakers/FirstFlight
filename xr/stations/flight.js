@@ -5,6 +5,7 @@ import { shadeCloud, polishAircraft, makeSky } from '../look.js';
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
 import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
+import { leatherMaterial, fabricMaterial, carpetMaterial, trimMaterial, headlinerMaterial, buildSeat, buildYoke } from '../models/interior.js';
 import { quality, settings } from '../settings.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -381,31 +382,51 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const M = materials(lab);
     const cp = this.cockpit = new THREE.Group();
     this.trainer.model.add(cp);
-    const trim = new THREE.MeshStandardMaterial({ color: 0x4a4f52, roughness: 0.85 });
-    const liner = new THREE.MeshStandardMaterial({ color: 0xbdb7aa, roughness: 0.9 });
-    const leather = new THREE.MeshStandardMaterial({ color: 0x2c2b2a, roughness: 0.8 });
+    // textured interior: soft-touch trim, pebbled leather, woven seat fabric, carpet, perforated headliner
+    const trim = trimMaterial(), liner = headlinerMaterial(), leather = leatherMaterial();
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd6d9dc, metalness: 1, roughness: 0.18 });
     for (const dir of [-1, 1]) {
-      box(cp, [0.03, 0.72, 1.35], [dir * 0.56, 0.08, -0.45], trim);                    // door panel
-      box(cp, [0.08, 0.05, 0.9], [dir * 0.53, 0.32, -0.45], leather);                  // armrest
-      rod(cp, [dir * 0.5, 0.48, -1.12], [dir * 0.44, 0.99, -0.72], 0.025, M.paintPlain); // A-pillar
-      rod(cp, [dir * 0.57, 0.44, 0.16], [dir * 0.49, 0.99, 0.16], 0.03, M.paintPlain);   // door post
-      // seats
-      box(cp, [0.44, 0.12, 0.46], [dir * 0.27, -0.26, -0.12], leather);
-      const back = box(cp, [0.44, 0.65, 0.1], [dir * 0.27, 0.08, 0.17], leather); back.rotation.x = -0.18;
-      // rudder pedals
-      for (const s of [-1, 1]) box(cp, [0.08, 0.12, 0.03], [dir * 0.27 + s * 0.1, -0.33, -0.98], M.steel).rotation.x = 0.4;
+      // door card: lower trim, a leather upper with armrest, map pocket, speaker and a chrome pull
+      box(cp, [0.03, 0.56, 1.5], [dir * 0.56, -0.09, -0.45], trim);
+      mesh(roundedBox(0.035, 0.26, 1.33, 0.012, 2), leather, cp).position.set(dir * 0.556, 0.29, -0.45);
+      mesh(roundedBox(0.09, 0.055, 0.82, 0.02, 3), leather, cp).position.set(dir * 0.525, 0.33, -0.42);
+      mesh(roundedBox(0.03, 0.13, 0.42, 0.01, 2), trim, cp).position.set(dir * 0.538, -0.16, -0.62);
+      const spk = mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 28).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.55, metalness: 0.3 }), cp); spk.position.set(dir * 0.542, 0.02, -0.95);
+      mesh(new THREE.TorusGeometry(0.056, 0.004, 6, 28).rotateY(Math.PI / 2), chrome, cp).position.set(dir * 0.538, 0.02, -0.95);
+      const pull = mesh(new THREE.TorusGeometry(0.035, 0.006, 8, 18, Math.PI), chrome, cp); pull.position.set(dir * 0.52, 0.2, -0.3); pull.rotation.set(0, Math.PI / 2, Math.PI / 2);
+      // pillars with trim covers
+      rod(cp, [dir * 0.5, 0.48, -1.12], [dir * 0.44, 0.99, -0.72], 0.032, trim);       // A-pillar
+      rod(cp, [dir * 0.57, 0.44, 0.16], [dir * 0.49, 0.99, 0.16], 0.036, trim);        // door post
+      buildSeat(cp, dir * 0.27, M);
+      // rudder pedals with grip pads and toe brakes
+      for (const s of [-1, 1]) {
+        const ped = new THREE.Group(); ped.position.set(dir * 0.27 + s * 0.1, -0.33, -0.98); ped.rotation.x = 0.4; cp.add(ped);
+        mesh(roundedBox(0.085, 0.13, 0.025, 0.01, 2), M.steel, ped);
+        for (let k = 0; k < 4; k++) box(ped, [0.07, 0.008, 0.006], [0, -0.045 + k * 0.03, 0.014], new THREE.MeshStandardMaterial({ color: 0x151617, roughness: 0.9 }));
+        rod(ped, [0, -0.06, -0.01], [0, -0.06, -0.12], 0.008, M.steel);
+      }
     }
     box(cp, [1.1, 0.04, 1.4], [0, 0.99, -0.3], liner);   // headliner
-    box(cp, [1.1, 0.03, 1.5], [0, -0.36, -0.45], new THREE.MeshStandardMaterial({ color: 0x2a2d2f, roughness: 1 })); // floor
+    box(cp, [1.1, 0.03, 1.5], [0, -0.36, -0.45], carpetMaterial()); // carpet
+    // overhead console: dome light and two switches
+    const ovh = mesh(roundedBox(0.2, 0.04, 0.16, 0.015, 2), trim, cp); ovh.position.set(0, 0.96, -0.62);
+    mesh(new THREE.SphereGeometry(0.03, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI), new THREE.MeshStandardMaterial({ color: 0xf3efe2, emissive: 0xfff1d0, emissiveIntensity: 0.15, roughness: 0.3 }), cp).position.set(0, 0.94, -0.64);
+    for (const sx of [-0.06, 0.06]) box(cp, [0.02, 0.012, 0.03], [sx, 0.937, -0.6], new THREE.MeshStandardMaterial({ color: 0xe1ddd1, roughness: 0.4 }));
     box(cp, [1.06, 0.3, 0.04], [0, -0.2, -1.05], trim); // lower panel
     // instrument panel face with live gauges
     // HD instruments: drawn at twice the resolution on High and Ultra quality
-    this.panelScale = ['high', 'ultra'].includes(settings.quality) ? 2 : 1;
+    this.panelScale = settings.quality === 'low' ? 1 : 2;
     this.panelCanvas = canvasTexture(1536 * this.panelScale, 512 * this.panelScale, null, { anisotropy: 16 });
     const face = mesh(new THREE.PlaneGeometry(1.04, 0.347), new THREE.MeshStandardMaterial({ map: this.panelCanvas.texture, roughness: 0.55, metalness: 0.1, emissive: 0xffffff, emissiveMap: this.panelCanvas.texture, emissiveIntensity: 0.12 }), cp, { cast: false });
     face.position.set(0, 0.24, -1.035);
     box(cp, [1.08, 0.37, 0.06], [0, 0.24, -1.07], trim);
-    const glare = mesh(roundedBox(1.08, 0.035, 0.12, 0.015, 2), leather, cp); glare.position.set(0, 0.43, -1.02);
+    const glare = mesh(roundedBox(1.1, 0.045, 0.16, 0.02, 3), leather, cp); glare.position.set(0, 0.435, -1.03);
+    box(cp, [1.06, 0.003, 0.003], [0, 0.43, -0.951], new THREE.MeshStandardMaterial({ color: 0x8c7a62, roughness: 0.8 })); // stitched seam
+    // glass over the instruments: catches the sky and the sun
+    const glass = mesh(new THREE.PlaneGeometry(1.03, 0.34), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.07, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.2, depthWrite: false }), cp, { cast: false });
+    glass.position.set(0, 0.24, -1.029);
+    // panel screws at the corners of the instrument cluster
+    for (const [sx, sy] of [[-0.5, 0.4], [0.5, 0.4], [-0.5, 0.08], [0.5, 0.08]]) cyl(cp, 0.006, 0.006, 0.004, [sx, sy, -1.033], chrome, [Math.PI / 2, 0, 0], 10);
     // One instanced draw for the seven raised metal instrument rims.
     const rims = new THREE.InstancedMesh(new THREE.TorusGeometry(0.068, 0.003, 8, 56),
       new THREE.MeshStandardMaterial({ color: 0x59646c, roughness: 0.31, metalness: 0.79 }), 7);
@@ -421,8 +442,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       const y = new THREE.Group(); y.position.set(dir * 0.27, 0.1, -0.98); cp.add(y);
       rod(y, [0, 0, 0], [0, 0, 0.2], 0.014, M.steel);
       const hub = new THREE.Group(); hub.position.z = 0.2; y.add(hub);
-      box(hub, [0.07, 0.05, 0.04], [0, 0, 0], M.plastic);
-      for (const s of [-1, 1]) { const h = mesh(roundedBox(0.035, 0.13, 0.035, 0.012, 2), M.plastic, hub); h.position.set(s * 0.12, 0.03, 0); box(hub, [0.12, 0.03, 0.03], [s * 0.06, -0.02, 0], M.plastic); }
+      buildYoke(hub, M);
       this.yokes.push(y);
     }
     // throttle and mixture
@@ -486,7 +506,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.hands = [];
     const hub = this.yokes[0].children[1];
     for (const s of [-1, 1]) {
-      const h = new THREE.Group(); h.position.set(s * 0.12, 0.03, 0); hub.add(h); this.hands.push(h);
+      const h = new THREE.Group(); h.position.set(s * 0.135, 0.085, 0); hub.add(h); this.hands.push(h);
       mesh(roundedBox(0.03, 0.085, 0.05, 0.014, 2), glove, h).position.set(s * 0.028, 0, 0.012); // palm/back
       for (let f = 0; f < 4; f++) { const fg = mesh(new THREE.CapsuleGeometry(0.0095, 0.03, 3, 8), glove, h); fg.rotation.z = Math.PI / 2; fg.position.set(-s * 0.002, 0.03 - f * 0.02, -0.026); }
       const th = mesh(new THREE.CapsuleGeometry(0.01, 0.035, 3, 8), glove, h); th.position.set(-s * 0.012, 0.05, 0.012); th.rotation.set(0.5, 0, s * 0.9);
