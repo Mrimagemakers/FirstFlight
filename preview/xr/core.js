@@ -258,7 +258,7 @@ export class Lab {
       if (this.renderer.xr.isPresenting) this.placeXR();
       if (this.cardboard?.active) this.cardboard.recenter();
       this.ui.setStation(key);
-      try { history.replaceState(null, '', '#' + key + (opts.sub ? ':' + opts.sub : '')); } catch { /* sandboxed */ }
+      try { history.replaceState(null, '', location.pathname + location.search + '#' + key + (opts.sub ? ':' + opts.sub : '')); } catch { /* sandboxed */ }
       try { parent?.postMessage({ type: 'ff-xr-station', key }, location.origin); } catch { /* not embedded */ }
     } finally {
       this.ui.loading(false);
