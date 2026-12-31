@@ -2,6 +2,7 @@
 import { pilot, rankOf } from '../rank.js';
 import * as THREE from 'three';
 import { shadeCloud, polishAircraft, makeSky, makeCirrus } from '../look.js';
+import { palmGeometry } from '../models/palms.js';
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
 import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
@@ -91,7 +92,7 @@ export class FlightStation {
     this.terrainUniforms = {
       tGrass: { value: lab.tex('grass_albedo.jpg', { srgb: true }) },
       tRock: { value: lab.tex('rock_albedo.jpg', { srgb: true }) },
-      grassTint: { value: new THREE.Color() }, rockTint: { value: new THREE.Color() }, sandTint: { value: new THREE.Color() },
+      grassTint: { value: new THREE.Color() }, rockTint: { value: new THREE.Color() }, sandTint: { value: new THREE.Color() }, beachLift: { value: 0 },
       snowLine: { value: 1600 }, waterLevel: { value: -18 }, dryness: { value: 0 }, fieldAmount: { value: 0.9 },
     };
     const tmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, normalMap: lab.tex('rock_normal.jpg'), normalScale: new THREE.Vector2(0.55, 0.55) });
@@ -101,7 +102,7 @@ export class FlightStation {
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNor = normalize(mat3(modelMatrix) * objectNormal);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWPos; varying vec3 vWNor;
-uniform sampler2D tGrass; uniform sampler2D tRock; uniform vec3 grassTint; uniform vec3 rockTint; uniform vec3 sandTint; uniform float snowLine; uniform float waterLevel; uniform float dryness; uniform float fieldAmount;
+uniform sampler2D tGrass; uniform sampler2D tRock; uniform vec3 grassTint; uniform vec3 rockTint; uniform vec3 sandTint; uniform float beachLift; uniform float snowLine; uniform float waterLevel; uniform float dryness; uniform float fieldAmount;
 float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }`)
         .replace('#include <map_fragment>', `
   vec2 wp = vWPos.xz;
@@ -160,7 +161,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   float sn = smoothstep(snowLine - 260.0, snowLine + 60.0, vWPos.y + (sNoise - 0.5) * 520.0) * (1.0 - smoothstep(0.42, 0.78, slope + (sNoise - 0.5) * 0.25));
   col = mix(col, vec3(0.8, 0.83, 0.88) * (0.82 + texture2D(tRock, wp / 50.0).r * 0.3), sn);
   float bn = (texture2D(tRock, wp / 160.0).r - 0.5) * 7.0;
-  float beach = 1.0 - smoothstep(waterLevel + 1.0 + bn, waterLevel + 4.5 + bn, vWPos.y);
+  float beach = 1.0 - smoothstep(waterLevel + 1.0 + bn + beachLift, waterLevel + 4.5 + bn + beachLift, vWPos.y);
   col = mix(col, sandTint, beach * step(-9000.0, waterLevel));
   // Broad cool shade breaks up tiling. Dark wet sand follows the irregular shore.
   float shade = smoothstep(0.14, 0.5, sNoise);
@@ -304,6 +305,9 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.cloudMats = cloudMats;
     this.clouds = new THREE.Group(); root.add(this.clouds);
     this.cirrus = makeCirrus(); root.add(this.cirrus);
+    // palm trees for the tropical worlds (placed per region in applyRegion)
+    this.palms = new THREE.InstancedMesh(palmGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 2600);
+    this.palms.castShadow = true; this.palms.receiveShadow = true; this.palms.count = 0; root.add(this.palms);
     const cr = rand(77);
     for (let c = 0; c < Math.round(70 * (quality().clouds || 1)); c++) {
       const cx = (cr() - 0.5) * 28000, cz = -7000 + (cr() - 0.5) * 32000;
@@ -694,7 +698,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.terrain.geometry.computeBoundingSphere();
     const U = this.terrainUniforms;
     U.grassTint.value.setRGB(...c.grass); U.rockTint.value.setRGB(...c.rock); U.sandTint.value.setRGB(...c.sand);
-    U.snowLine.value = c.snow; U.waterLevel.value = c.water; U.dryness.value = c.dry || 0; U.fieldAmount.value = c.fields ?? 0.9;
+    U.beachLift.value = c.beach ? 5 : 0; U.snowLine.value = c.snow; U.waterLevel.value = c.water; U.dryness.value = c.dry || 0; U.fieldAmount.value = c.fields ?? 0.9;
     this.water.visible = c.water > -9000;
     this.water.position.y = c.water;
     this.waterMat.color.set(c.waterColor);
@@ -749,7 +753,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
           const w = 16 + tr() * 14;
           d.position.set(x, h0 - 1, z); d.rotation.set(0, 0, 0); d.scale.set(w, hh, w * (0.7 + tr() * 0.5)); d.updateMatrix();
           this.towers.setMatrixAt(tn, d.matrix);
-          this.towers.setColorAt(tn, new THREE.Color().setHSL(0.55 + tr() * 0.08, 0.08 + tr() * 0.1, 0.42 + tr() * 0.3));
+          this.towers.setColorAt(tn, c.neon ? new THREE.Color().setHSL([0.95, 0.5, 0.13, 0.78, 0.0][Math.floor(tr() * 5)], 0.35 + tr() * 0.25, 0.62 + tr() * 0.2) : new THREE.Color().setHSL(0.55 + tr() * 0.08, 0.08 + tr() * 0.1, 0.42 + tr() * 0.3));
           tn++;
         }
       }
@@ -773,6 +777,18 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     }
     for (let i = hn; i < this.houses.count; i++) { d.position.set(0, -9999, 0); d.scale.setScalar(0.001); d.updateMatrix(); this.houses.setMatrixAt(i, d.matrix); this.roofs.setMatrixAt(i, d.matrix); }
     for (const m of [this.houses, this.roofs]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); }
+    // palms: along the beach, down the boulevards and on the keys
+    {
+      const pr = rand(4242), o = new THREE.Object3D(); let pn = 0;
+      const plant = (x, z) => { if (pn >= 2600) return; const h = this.height(x, z, key); if (h < 0.5 || (Math.abs(x) < 120 && z > -3000 && z < 1500)) return; o.position.set(x, h - 0.3, z); o.rotation.set(0, pr() * 6.28, (pr() - 0.5) * 0.12); o.scale.setScalar(1.1 + pr() * 0.7); o.updateMatrix(); this.palms.setMatrixAt(pn++, o.matrix); };
+      if (c.palms) {
+        for (let z = -17000; z < 3000; z += 38 + pr() * 30) { plant(2050 + pr() * 120, z); if (pr() < 0.5) plant(1880 + pr() * 90, z + 10); }
+        for (const [cx, cz, rad] of c.cityBlocks || []) for (let k = 0; k < 220; k++) { const a = pr() * 6.28, rr = Math.sqrt(pr()) * rad * 1.2; plant(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr); }
+        for (const [ix, iz, r] of [[5200, -8000, 650], [6600, -12000, 500], [4300, -14600, 420], [7400, -5200, 380]]) for (let k = 0; k < 120; k++) { const a = pr() * 6.28, rr = Math.sqrt(pr()) * r * 0.8; plant(ix + Math.cos(a) * rr, iz + Math.sin(a) * rr); }
+        for (let k = 0; k < 500; k++) plant(-6000 + pr() * 7600, -16000 + pr() * 18500);
+      }
+      this.palms.count = pn; this.palms.instanceMatrix.needsUpdate = true; this.palms.computeBoundingSphere(); this.palms.visible = pn > 0;
+    }
     // clouds
     this.clouds.children.forEach(s => {
       const b = s.userData.base;
@@ -819,7 +835,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.cirrus.material.opacity = c.night ? 0.12 : c.el < 15 ? 0.7 : 0.45;
     this.cirrus.material.color.set(c.night ? 0x4a5670 : c.el < 15 ? new THREE.Color(c.sunColor).lerp(new THREE.Color(0xffffff), 0.35) : 0xffffff);
     if (this.paintedSky && this.skyTable?.active) this.paintedSky.visible = false;
-    this.towerU.night.value = c.night ? 1 : c.el < 14 ? 0.35 : 0;
+    this.towerU.night.value = c.night ? 1 : c.neon && c.el < 20 ? 0.85 : c.el < 14 ? 0.35 : 0;
     this.rwyLights.material.color.setScalar(c.night ? 3 : 1);
   }
 
