@@ -9,7 +9,7 @@ for f in ['hub.js', 'hub.css', 'hub-data.js']: shutil.copy(f, os.path.join(OUT, 
 for root, dirs, files in os.walk('xr'):
     dirs[:] = [d for d in dirs if d != 'assets']
     for f in files:
-        if f.endswith(('.js', '.css')):
+        if f.endswith(('.js', '.css', '.wasm')):
             dst = os.path.join(OUT, root, f); os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy(os.path.join(root, f), dst)
 BANNER = '<div style="position:fixed;z-index:9999;left:50%;bottom:10px;transform:translateX(-50%);background:#c5a36a;color:#14212b;font:600 12px system-ui;padding:6px 12px;border-radius:99px;pointer-events:none;opacity:.92">PREVIEW · not live yet</div>'
 s = open('index.html').read()

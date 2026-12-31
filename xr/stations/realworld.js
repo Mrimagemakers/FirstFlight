@@ -2,8 +2,8 @@
 // The tiles are placed so the chosen runway lines up with the game's own runway (centre z = -1800, heading
 // north along -z, surface at y = 6), so take-off, landing and full flights work unchanged.
 import * as THREE from 'three';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { TilesRenderer, GoogleCloudAuthPlugin, GLTFExtensionsPlugin, TilesFadePlugin, ReorientationPlugin } from '../../vendor/tiles/tiles.module.js';
+import { DRACOLoader } from '../lib/DRACOLoader.js';
+import { TilesRenderer, GoogleCloudAuthPlugin, GLTFExtensionsPlugin, TilesFadePlugin, ReorientationPlugin } from '../lib/tiles.module.js';
 
 // Browser key for the Map Tiles API. It is restricted on Google Cloud to this game's websites and to the
 // Map Tiles API only, so it is safe in public code.
@@ -41,7 +41,7 @@ export class RealWorld {
     this.place = key; this.levelled = 0; this.ready = false; this.cache.clear();
     const tiles = new TilesRenderer();
     tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: GOOGLE_TILES_KEY, autoRefreshToken: true }));
-    const draco = new DRACOLoader().setDecoderPath(new URL('../../vendor/three/examples/jsm/libs/draco/gltf/', import.meta.url).href);
+    const draco = new DRACOLoader().setDecoderPath(new URL('../lib/draco/', import.meta.url).href);
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
     tiles.registerPlugin(new TilesFadePlugin());
     tiles.registerPlugin(new ReorientationPlugin({ lat: p.lat * D2R, lon: p.lon * D2R, height: 0, recenter: true }));
