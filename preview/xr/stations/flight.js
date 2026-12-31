@@ -3,6 +3,7 @@ import { pilot, rankOf } from '../rank.js';
 import * as THREE from 'three';
 import { shadeCloud, polishAircraft, makeSky, makeCirrus } from '../look.js';
 import { palmGeometry } from '../models/palms.js';
+import { RealWorld } from './realworld.js';
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
 import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
@@ -53,6 +54,7 @@ export class FlightStation {
   // ------------------------------------------------------------------ terrain height (metres)
   height(x, z, key = this.region) {
     const c = REGIONS[key];
+    if (c.real) return this.real ? this.real.groundAt(x, z) : 6;
     const n = noise2(x * 0.0006, z * 0.0006), detail = noise2(x * 0.003, z * 0.003) * 55;
     let h;
     const ex = EXTRA_REGIONS[key] ? extraHeight(key, x, z, n, detail, c) : null;
@@ -308,6 +310,9 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     // palm trees for the tropical worlds (placed per region in applyRegion)
     this.palms = new THREE.InstancedMesh(palmGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 2600);
     this.palms.castShadow = true; this.palms.receiveShadow = true; this.palms.count = 0; root.add(this.palms);
+    // real places streamed from Google Photorealistic 3D Tiles (see realworld.js)
+    this.real = new RealWorld(lab, root);
+    this.real.onFail = () => { this.lab.ui.toast('Couldn\'t load the real city right now (check your connection). Switching to Harbor City.', 'bad'); this.setRegion('metro'); };
     const cr = rand(77);
     for (let c = 0; c < Math.round(70 * (quality().clouds || 1)); c++) {
       const cx = (cr() - 0.5) * 28000, cz = -7000 + (cr() - 0.5) * 32000;
@@ -688,7 +693,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     if (this.bridge) this.bridge.visible = !!c.bridge;
     const pos = this.terrain.geometry.attributes.position, col = this.terrain.geometry.attributes.color;
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i), h = this.height(x, z, key);
+      const x = pos.getX(i), z = pos.getZ(i), h = c.real ? -400 : this.height(x, z, key);
       pos.setY(i, h);
       const v = 0.86 + noise2(x * 0.0021, z * 0.0021) * 0.14;
       col.setXYZ(i, v, v, v);
@@ -789,6 +794,9 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       }
       this.palms.count = pn; this.palms.instanceMatrix.needsUpdate = true; this.palms.computeBoundingSphere(); this.palms.visible = pn > 0;
     }
+    // real places: the photo city replaces the made-up ground, trees, towns and airport
+    for (const o of [this.terrain, this.conifers, this.broadleaf, this.houses, this.roofs, this.towers, this.palms, this.airport]) if (o) o.visible = !c.real && (o !== this.palms || this.palms.count > 0);
+    if (this.real) { if (c.real) this.real.enable(c.real); else this.real.disable(); }
     // clouds
     this.clouds.children.forEach(s => {
       const b = s.userData.base;
@@ -1205,10 +1213,11 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       this.resetFlight(true); return;
     }
     // keep within the world
-    if (Math.abs(s.x) > 12500 || s.z < -21000 || s.z > 7500) {
+    const big = REGIONS[this.region].real;
+    if (big ? (Math.abs(s.x) > 30000 || Math.abs(s.z) > 30000) : (Math.abs(s.x) > 12500 || s.z < -21000 || s.z > 7500)) {
       this.lab.ui.toast('Edge of the practice area: turning you back.', '');
       s.heading = (s.heading + 180) % 360;
-      s.x = THREE.MathUtils.clamp(s.x, -12400, 12400); s.z = THREE.MathUtils.clamp(s.z, -20900, 7400);
+      s.x = big ? THREE.MathUtils.clamp(s.x, -29900, 29900) : THREE.MathUtils.clamp(s.x, -12400, 12400); s.z = big ? THREE.MathUtils.clamp(s.z, -29900, 29900) : THREE.MathUtils.clamp(s.z, -20900, 7400);
     }
     this.missionCheck(dt);
   }
@@ -1344,6 +1353,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     if (pitOn) pit.userData.update(s, this.running ? this.inp : null, dt);
     this.game?.update(dt);
     this.modes?.update(dt);
+    this.real?.update(lab.renderer.xr.isPresenting ? lab.renderer.xr.getCamera() : lab.camera);
     this.rain.update(dt, lab.renderer.xr.isPresenting ? lab.renderer.xr.getCamera() : lab.camera, null);
     // water + windsock + clouds
     this.waterNormal.offset.set(t * 0.004, t * 0.0025);
