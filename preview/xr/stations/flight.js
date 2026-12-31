@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { shadeCloud, polishAircraft, makeSky, makeCirrus } from '../look.js';
 import { palmGeometry } from '../models/palms.js';
 import { RealWorld } from './realworld.js';
+import { loadRocks } from '../models/rocks.js';
+// photo-scanned ground (Environmental Asset Pack), colour-matched to the original tints
+const HD = new URL('../tex-hd/', import.meta.url).href;
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
 import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
@@ -92,12 +95,12 @@ export class FlightStation {
     { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * SIZE / 45, uv.getY(i) * SIZE / 45); }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
     this.terrainUniforms = {
-      tGrass: { value: lab.tex('grass_albedo.jpg', { srgb: true }) },
-      tRock: { value: lab.tex('rock_albedo.jpg', { srgb: true }) },
+      tGrass: { value: lab.tex('ground_grass.jpg', { srgb: true, base: HD }) },
+      tRock: { value: lab.tex('ground_rock.jpg', { srgb: true, base: HD }) },
       grassTint: { value: new THREE.Color() }, rockTint: { value: new THREE.Color() }, sandTint: { value: new THREE.Color() }, beachLift: { value: 0 },
       snowLine: { value: 1600 }, waterLevel: { value: -18 }, dryness: { value: 0 }, fieldAmount: { value: 0.9 },
     };
-    const tmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, normalMap: lab.tex('rock_normal.jpg'), normalScale: new THREE.Vector2(0.55, 0.55) });
+    const tmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, normalMap: lab.tex('ground_rock_n.jpg', { base: HD }), normalScale: new THREE.Vector2(0.55, 0.55) });
     tmat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.terrainUniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNor;')
@@ -312,6 +315,13 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.palms.castShadow = true; this.palms.receiveShadow = true; this.palms.count = 0; root.add(this.palms);
     // real places streamed from Google Photorealistic 3D Tiles (see realworld.js)
     this.real = new RealWorld(lab, root);
+    // photo-scanned boulders, instanced; placed per world once the models arrive
+    this.rocks = [];
+    loadRocks(quality().anisotropy).then(list => {
+      const n = Math.round(700 * Math.max(0.5, quality().trees));
+      this.rocks = list.map(({ geo, mat }) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = true; m.receiveShadow = true; m.count = 0; root.add(m); return m; });
+      this.placeRocks(this.region);
+    }).catch(e => console.warn('[rocks]', e));
     this.real.onFail = () => { this.lab.ui.toast('Couldn\'t load the real city right now (check your connection). Switching to Harbor City.', 'bad'); this.setRegion('metro'); };
     const cr = rand(77);
     for (let c = 0; c < Math.round(70 * (quality().clouds || 1)); c++) {
@@ -688,6 +698,27 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.resetFlight(false);
   }
 
+  /** Scatter the boulders: outcrops on slopes, a few in meadows, none on beaches, water, runways or real cities. */
+  placeRocks(key) {
+    if (!this.rocks?.length) return;
+    const c = REGIONS[key], r = rand(777), o = new THREE.Object3D(), tint = new THREE.Color().setRGB(...c.rock).multiplyScalar(0.85);
+    const counts = this.rocks.map(() => 0), max = this.rocks[0].instanceMatrix.count;
+    if (!c.real) for (let tries = 0; tries < max * 12 && counts.some(v => v < max); tries++) {
+      const x = -11000 + r() * 22000, z = -20000 + r() * 26000;
+      if (Math.abs(x) < 450 && z > -4300 && z < 2500) continue;
+      const h = this.height(x, z, key); if (h < c.water + 4 + (c.beach ? 6 : 0) || h > c.snow - 40) continue;
+      const slope = Math.abs(this.height(x + 20, z, key) - h) + Math.abs(this.height(x, z + 20, key) - h);
+      if (slope < 3 && r() > 0.12) continue; // mostly on slopes and hillsides
+      const k = Math.floor(r() * this.rocks.length); if (counts[k] >= max) continue;
+      const big = slope > 10 ? 16 + r() * 34 : 6 + r() * 12;
+      // outcrops: a few rocks huddled together
+      const ox = x + (r() - 0.5) * big * 1.6, oz = z + (r() - 0.5) * big * 1.6;
+      o.position.set(ox, this.height(ox, oz, key) - big * 0.1, oz); o.rotation.set((r() - 0.5) * 0.3, r() * 6.28, (r() - 0.5) * 0.3); o.scale.set(big, big * (0.55 + r() * 0.5), big * (0.8 + r() * 0.4)); o.updateMatrix();
+      const m = this.rocks[k]; m.setMatrixAt(counts[k], o.matrix); m.setColorAt(counts[k], tint.clone().multiplyScalar(0.85 + r() * 0.3)); counts[k]++;
+    }
+    this.rocks.forEach((m, i) => { m.count = counts[i]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); m.visible = counts[i] > 0; });
+  }
+
   applyRegion(key) {
     const c = REGIONS[key];
     if (this.bridge) this.bridge.visible = !!c.bridge;
@@ -794,6 +825,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       }
       this.palms.count = pn; this.palms.instanceMatrix.needsUpdate = true; this.palms.computeBoundingSphere(); this.palms.visible = pn > 0;
     }
+    this.placeRocks(key);
     // real places: the photo city replaces the made-up ground, trees, towns and airport
     for (const o of [this.terrain, this.conifers, this.broadleaf, this.houses, this.roofs, this.towers, this.palms, this.airport]) if (o) o.visible = !c.real && (o !== this.palms || this.palms.count > 0);
     if (this.real) { if (c.real) this.real.enable(c.real); else this.real.disable(); }

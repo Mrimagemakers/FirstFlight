@@ -118,10 +118,10 @@ export class Lab {
   }
 
   // ------------------------------------------------------------------ assets
-  tex(name, { repeat = [1, 1], srgb = false, anisotropy = quality().anisotropy } = {}) {
-    const key = name + repeat.join('x') + srgb;
+  tex(name, { repeat = [1, 1], srgb = false, anisotropy = quality().anisotropy, base = null } = {}) {
+    const key = (base || '') + name + repeat.join('x') + srgb;
     if (this.texCache.has(key)) return this.texCache.get(key);
-    const t = this.texLoader.load(ASSET + 'tex/' + name, () => this.onAssetLoaded?.());
+    const t = this.texLoader.load((base || ASSET + 'tex/') + name, () => this.onAssetLoaded?.());
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(...repeat);
     t.anisotropy = Math.min(anisotropy, this.maxAnisotropy);
