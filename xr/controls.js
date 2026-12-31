@@ -294,7 +294,7 @@ export class XRControls {
     this.teleport = { active: false, valid: false, point: new THREE.Vector3() };
     this.floorY = 0;
     const factory = new XRControllerModelFactory();
-    factory.path = new URL('../vendor/xr-profiles', import.meta.url).href;
+    factory.path = window.FF_ROOT ? window.FF_ROOT + 'vendor/xr-profiles' : new URL('../vendor/xr-profiles', import.meta.url).href;
     // Hand tracking: realistic hand meshes that follow your fingers (pinch to select)
     const handFactory = new XRHandModelFactory();
     handFactory.setPath(factory.path.replace(/\/?$/, '/') + 'generic-hand/');

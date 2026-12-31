@@ -1,13 +1,18 @@
 // Station 05: flight practice over six realistic regions, seen from a detailed trainer cockpit.
 import { pilot, rankOf } from '../rank.js';
 import * as THREE from 'three';
+import { shadeCloud, polishAircraft, makeSky } from '../look.js';
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
 import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
+import { leatherMaterial, fabricMaterial, carpetMaterial, trimMaterial, headlinerMaterial, buildSeat, buildYoke } from '../models/interior.js';
 import { quality, settings } from '../settings.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flightInput, readTilt, tiltSupported, setTilt, calibrateTilt, config as controlsConfig } from '../controllers.js';
+import { SkyModes, SIMS, TOURS } from './skymodes.js';
+import { conditions, Rain } from './worlds.js';
+import { SkyTable } from './skytable.js';
 import { SkyGame, AIRCRAFT, EXTRA_REGIONS, extraHeight, CITY, COURSES, MODES, buildBridge, CAMPAIGN, campaignStars } from './flightgame.js';
 
 const FT = 0.3048;
@@ -142,7 +147,14 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   vec3 rockC = mix(r1, r2, 0.5) * rockTint;
 #endif
   float rockMix = smoothstep(0.07, 0.2, slope);
+#ifdef TERRAIN_HQ
+  // big patches of dark forest, bright meadow and drier ground, like aerial photography
+  float m2 = texture2D(tRock, wp / 5200.0 + 0.21).r * 0.6 + texture2D(tGrass, wp / 1500.0 + 0.6).g * 0.4;
+  grassC *= mix(vec3(0.6, 0.72, 0.55), vec3(1.16, 1.1, 0.8), smoothstep(0.32, 0.68, m2));
+  grassC = mix(grassC, grassC * vec3(1.22, 1.04, 0.7), smoothstep(0.6, 0.85, texture2D(tRock, wp / 3700.0 + 0.5).g) * 0.6);
+#endif
   vec3 col = mix(grassC, rockC, rockMix);
+  col *= 0.72 + 0.28 * clamp(vWNor.y, 0.0, 1.0);          // slopes facing away fall into shade
   float sNoise = texture2D(tRock, wp / 900.0).r * 0.6 + texture2D(tRock, wp / 140.0).g * 0.4;
   float sn = smoothstep(snowLine - 260.0, snowLine + 60.0, vWPos.y + (sNoise - 0.5) * 520.0) * (1.0 - smoothstep(0.42, 0.78, slope + (sNoise - 0.5) * 0.25));
   col = mix(col, vec3(0.8, 0.83, 0.88) * (0.82 + texture2D(tRock, wp / 50.0).r * 0.3), sn);
@@ -287,7 +299,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.sock = cone;
 
     // -------------------------------------------------------------- clouds (camera-facing sprites)
-    const cloudMats = [0, 1, 2, 3, 4, 5].map(k => new THREE.SpriteMaterial({ map: lab.tex(`cumulus${k}.png`, { srgb: true }), transparent: true, depthWrite: false, fog: true }));
+    const cloudMats = [0, 1, 2, 3, 4, 5].map(k => shadeCloud(new THREE.SpriteMaterial({ map: lab.tex(`skycloud${k}.png`, { srgb: true }), transparent: true, depthWrite: false, fog: true })));
     this.cloudMats = cloudMats;
     this.clouds = new THREE.Group(); root.add(this.clouds);
     const cr = rand(77);
@@ -329,6 +341,12 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 
     // -------------------------------------------------------------- Sky Challenge game (aircraft, courses, trails)
     this.game = new SkyGame(this, lab, root);
+    // flight worlds: time of day, weather and rain (worlds.js); Sky Table mixed reality (skytable.js)
+    try { this.time = localStorage.getItem('ff-time') || 'auto'; this.weather = localStorage.getItem('ff-weather') || 'fair'; } catch { this.time = 'auto'; this.weather = 'fair'; }
+    this.rain = new Rain(root);
+    this.skyTable = new SkyTable(this);
+    this.timeScale = 1;
+    this.modes = new SkyModes(this);
     let ac = 'trainer'; try { ac = localStorage.getItem('ff-sky-aircraft') || 'trainer'; } catch { /* ignore */ }
     this.aircraft = AIRCRAFT[ac] ? ac : 'trainer';
     try { if (localStorage.getItem('ff-sky-open') === 'campaign') { this.campaignOpen = true; localStorage.removeItem('ff-sky-open'); } } catch { /* ignore */ }
@@ -336,7 +354,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     // engine audio (created on first user gesture)
     this.audio = null;
     this.sound = lab.settings?.engine !== false;
-    this.post = { ao: false, bloomStrength: 0.18, vignette: 0.24 };
+    this.post = { ao: false, bloomStrength: 0.3, bloomThreshold: 0.82, bloomRadius: 0.6, vignette: 0.3, saturation: 1.14, contrast: 0.26, split: 0.65 };
     this.ambience = 'flight';
     this.state = this.initialState();
     this.running = false;
@@ -371,31 +389,51 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const M = materials(lab);
     const cp = this.cockpit = new THREE.Group();
     this.trainer.model.add(cp);
-    const trim = new THREE.MeshStandardMaterial({ color: 0x4a4f52, roughness: 0.85 });
-    const liner = new THREE.MeshStandardMaterial({ color: 0xbdb7aa, roughness: 0.9 });
-    const leather = new THREE.MeshStandardMaterial({ color: 0x2c2b2a, roughness: 0.8 });
+    // textured interior: soft-touch trim, pebbled leather, woven seat fabric, carpet, perforated headliner
+    const trim = trimMaterial(), liner = headlinerMaterial(), leather = leatherMaterial();
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd6d9dc, metalness: 1, roughness: 0.18 });
     for (const dir of [-1, 1]) {
-      box(cp, [0.03, 0.72, 1.35], [dir * 0.56, 0.08, -0.45], trim);                    // door panel
-      box(cp, [0.08, 0.05, 0.9], [dir * 0.53, 0.32, -0.45], leather);                  // armrest
-      rod(cp, [dir * 0.5, 0.48, -1.12], [dir * 0.44, 0.99, -0.72], 0.025, M.paintPlain); // A-pillar
-      rod(cp, [dir * 0.57, 0.44, 0.16], [dir * 0.49, 0.99, 0.16], 0.03, M.paintPlain);   // door post
-      // seats
-      box(cp, [0.44, 0.12, 0.46], [dir * 0.27, -0.26, -0.12], leather);
-      const back = box(cp, [0.44, 0.65, 0.1], [dir * 0.27, 0.08, 0.17], leather); back.rotation.x = -0.18;
-      // rudder pedals
-      for (const s of [-1, 1]) box(cp, [0.08, 0.12, 0.03], [dir * 0.27 + s * 0.1, -0.33, -0.98], M.steel).rotation.x = 0.4;
+      // door card: lower trim, a leather upper with armrest, map pocket, speaker and a chrome pull
+      box(cp, [0.03, 0.56, 1.5], [dir * 0.56, -0.09, -0.45], trim);
+      mesh(roundedBox(0.035, 0.26, 1.33, 0.012, 2), leather, cp).position.set(dir * 0.556, 0.29, -0.45);
+      mesh(roundedBox(0.09, 0.055, 0.82, 0.02, 3), leather, cp).position.set(dir * 0.525, 0.33, -0.42);
+      mesh(roundedBox(0.03, 0.13, 0.42, 0.01, 2), trim, cp).position.set(dir * 0.538, -0.16, -0.62);
+      const spk = mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 28).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.55, metalness: 0.3 }), cp); spk.position.set(dir * 0.542, 0.02, -0.95);
+      mesh(new THREE.TorusGeometry(0.056, 0.004, 6, 28).rotateY(Math.PI / 2), chrome, cp).position.set(dir * 0.538, 0.02, -0.95);
+      const pull = mesh(new THREE.TorusGeometry(0.035, 0.006, 8, 18, Math.PI), chrome, cp); pull.position.set(dir * 0.52, 0.2, -0.3); pull.rotation.set(0, Math.PI / 2, Math.PI / 2);
+      // pillars with trim covers
+      rod(cp, [dir * 0.5, 0.48, -1.12], [dir * 0.44, 0.99, -0.72], 0.032, trim);       // A-pillar
+      rod(cp, [dir * 0.57, 0.44, 0.16], [dir * 0.49, 0.99, 0.16], 0.036, trim);        // door post
+      buildSeat(cp, dir * 0.27, M);
+      // rudder pedals with grip pads and toe brakes
+      for (const s of [-1, 1]) {
+        const ped = new THREE.Group(); ped.position.set(dir * 0.27 + s * 0.1, -0.33, -0.98); ped.rotation.x = 0.4; cp.add(ped);
+        mesh(roundedBox(0.085, 0.13, 0.025, 0.01, 2), M.steel, ped);
+        for (let k = 0; k < 4; k++) box(ped, [0.07, 0.008, 0.006], [0, -0.045 + k * 0.03, 0.014], new THREE.MeshStandardMaterial({ color: 0x151617, roughness: 0.9 }));
+        rod(ped, [0, -0.06, -0.01], [0, -0.06, -0.12], 0.008, M.steel);
+      }
     }
     box(cp, [1.1, 0.04, 1.4], [0, 0.99, -0.3], liner);   // headliner
-    box(cp, [1.1, 0.03, 1.5], [0, -0.36, -0.45], new THREE.MeshStandardMaterial({ color: 0x2a2d2f, roughness: 1 })); // floor
+    box(cp, [1.1, 0.03, 1.5], [0, -0.36, -0.45], carpetMaterial()); // carpet
+    // overhead console: dome light and two switches
+    const ovh = mesh(roundedBox(0.2, 0.04, 0.16, 0.015, 2), trim, cp); ovh.position.set(0, 0.96, -0.62);
+    mesh(new THREE.SphereGeometry(0.03, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI), new THREE.MeshStandardMaterial({ color: 0xf3efe2, emissive: 0xfff1d0, emissiveIntensity: 0.15, roughness: 0.3 }), cp).position.set(0, 0.94, -0.64);
+    for (const sx of [-0.06, 0.06]) box(cp, [0.02, 0.012, 0.03], [sx, 0.937, -0.6], new THREE.MeshStandardMaterial({ color: 0xe1ddd1, roughness: 0.4 }));
     box(cp, [1.06, 0.3, 0.04], [0, -0.2, -1.05], trim); // lower panel
     // instrument panel face with live gauges
     // HD instruments: drawn at twice the resolution on High and Ultra quality
-    this.panelScale = ['high', 'ultra'].includes(settings.quality) ? 2 : 1;
+    this.panelScale = settings.quality === 'low' ? 1 : 2;
     this.panelCanvas = canvasTexture(1536 * this.panelScale, 512 * this.panelScale, null, { anisotropy: 16 });
     const face = mesh(new THREE.PlaneGeometry(1.04, 0.347), new THREE.MeshStandardMaterial({ map: this.panelCanvas.texture, roughness: 0.55, metalness: 0.1, emissive: 0xffffff, emissiveMap: this.panelCanvas.texture, emissiveIntensity: 0.12 }), cp, { cast: false });
     face.position.set(0, 0.24, -1.035);
     box(cp, [1.08, 0.37, 0.06], [0, 0.24, -1.07], trim);
-    const glare = mesh(roundedBox(1.08, 0.035, 0.12, 0.015, 2), leather, cp); glare.position.set(0, 0.43, -1.02);
+    const glare = mesh(roundedBox(1.1, 0.045, 0.16, 0.02, 3), leather, cp); glare.position.set(0, 0.435, -1.03);
+    box(cp, [1.06, 0.003, 0.003], [0, 0.43, -0.951], new THREE.MeshStandardMaterial({ color: 0x8c7a62, roughness: 0.8 })); // stitched seam
+    // glass over the instruments: catches the sky and the sun
+    const glass = mesh(new THREE.PlaneGeometry(1.03, 0.34), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.07, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.2, depthWrite: false }), cp, { cast: false });
+    glass.position.set(0, 0.24, -1.029);
+    // panel screws at the corners of the instrument cluster
+    for (const [sx, sy] of [[-0.5, 0.4], [0.5, 0.4], [-0.5, 0.08], [0.5, 0.08]]) cyl(cp, 0.006, 0.006, 0.004, [sx, sy, -1.033], chrome, [Math.PI / 2, 0, 0], 10);
     // One instanced draw for the seven raised metal instrument rims.
     const rims = new THREE.InstancedMesh(new THREE.TorusGeometry(0.068, 0.003, 8, 56),
       new THREE.MeshStandardMaterial({ color: 0x59646c, roughness: 0.31, metalness: 0.79 }), 7);
@@ -411,8 +449,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       const y = new THREE.Group(); y.position.set(dir * 0.27, 0.1, -0.98); cp.add(y);
       rod(y, [0, 0, 0], [0, 0, 0.2], 0.014, M.steel);
       const hub = new THREE.Group(); hub.position.z = 0.2; y.add(hub);
-      box(hub, [0.07, 0.05, 0.04], [0, 0, 0], M.plastic);
-      for (const s of [-1, 1]) { const h = mesh(roundedBox(0.035, 0.13, 0.035, 0.012, 2), M.plastic, hub); h.position.set(s * 0.12, 0.03, 0); box(hub, [0.12, 0.03, 0.03], [s * 0.06, -0.02, 0], M.plastic); }
+      buildYoke(hub, M);
       this.yokes.push(y);
     }
     // throttle and mixture
@@ -476,7 +513,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.hands = [];
     const hub = this.yokes[0].children[1];
     for (const s of [-1, 1]) {
-      const h = new THREE.Group(); h.position.set(s * 0.12, 0.03, 0); hub.add(h); this.hands.push(h);
+      const h = new THREE.Group(); h.position.set(s * 0.135, 0.085, 0); hub.add(h); this.hands.push(h);
       mesh(roundedBox(0.03, 0.085, 0.05, 0.014, 2), glove, h).position.set(s * 0.028, 0, 0.012); // palm/back
       for (let f = 0; f < 4; f++) { const fg = mesh(new THREE.CapsuleGeometry(0.0095, 0.03, 3, 8), glove, h); fg.rotation.z = Math.PI / 2; fg.position.set(-s * 0.002, 0.03 - f * 0.02, -0.026); }
       const th = mesh(new THREE.CapsuleGeometry(0.01, 0.035, 3, 8), glove, h); th.position.set(-s * 0.012, 0.05, 0.012); th.rotation.set(0.5, 0, s * 0.9);
@@ -740,20 +777,42 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       s.visible = s.userData.k < c.clouds;
       s.position.set(b.x, c.cloudBase + b.y, b.z);
     });
-    this.cloudMats.forEach(m => m.color.set(key === 'twilight' || key === 'metro' ? 0xd9a898 : key === 'highlands' || key === 'arctic' ? 0xc9cfd3 : key === 'night' ? 0x3a4256 : 0xffffff).multiplyScalar(key === 'twilight' || key === 'night' ? 1.0 : 1.45));
+    const lowSun = c.el < 20 && !c.night;
+    this.cloudMats.forEach(m => { const u = m.userData.cloud; if (!u) return; u.rim.value = lowSun ? 0.55 : 0.12; u.belly.setRGB(...(c.night ? [0.5, 0.55, 0.66] : lowSun ? [0.6, 0.56, 0.62] : [0.68, 0.72, 0.8])); });
+    this.cloudMats.forEach(m => m.color.set(key === 'twilight' || key === 'metro' ? 0xd9a898 : key === 'highlands' || key === 'arctic' ? 0xc9cfd3 : key === 'night' ? 0x3a4256 : 0xffffff).multiplyScalar(key === 'twilight' || key === 'night' ? 1.0 : 1.18));
     // rings sit above the local terrain
     this.rings.forEach((ring, i) => { const [x, y, z] = RINGS[i]; ring.position.set(x, Math.max(y, this.height(x, z, key) + 180), z); });
     if ($('region')) $('region').value = key;
   }
 
+  /** The location with the chosen time of day and weather. */
+  cond() { return conditions(REGIONS[this.region], this.time, this.weather); }
+  setSky(time, weather) {
+    if (time) this.time = time; if (weather) this.weather = weather;
+    try { localStorage.setItem('ff-time', this.time); localStorage.setItem('ff-weather', this.weather); } catch { /* storage blocked */ }
+    return this.applyAtmosphere();
+  }
+
   async applyAtmosphere() {
-    const c = REGIONS[this.region];
+    const c = this.cond();
     if (c.night) {
       // night: moonlight from high up, a dark sky, and the city, runway and aircraft lights doing the rest
       await this.lab.setAtmosphere({ env: c.env, azimuth: c.az, elevation: 38, exposure: c.exposure, envIntensity: c.envIntensity, sunIntensity: c.sunIntensity, sunColor: c.sunColor, hemi: c.hemi, fog: c.fog, showSky: false, background: '#0a1220' });
     } else {
-      await this.lab.setAtmosphere({ env: c.env, azimuth: c.az, elevation: c.el, turbidity: c.turb, rayleigh: c.ray, exposure: c.exposure, envIntensity: 0.85, sunIntensity: c.el < 8 ? 1.6 : 3.2, sunColor: c.sunColor, hemi: c.el < 8 ? 0.35 : 0.25, fog: c.fog });
+      await this.lab.setAtmosphere({ env: c.env, azimuth: c.az, elevation: c.el, turbidity: c.turb * 0.8, rayleigh: c.ray * 1.15, exposure: c.exposure * 1.06, envIntensity: 1.0, fogScale: (this.sim?.fogScale || 1) * 0.85, sunIntensity: (c.el < 8 ? 1.6 : 3.2) * (c.sunMul || 1), sunColor: c.sunColor, hemi: (c.el < 8 ? 0.35 : 0.25) * (c.sunMul < 1 ? 1.4 : 1), fog: c.fog });
     }
+    // the painted sky replaces the physical one here (lab.sky stays "visible" so the sun flare still shows)
+    if (!this.paintedSky) { this.paintedSky = makeSky(); this.root.add(this.paintedSky); }
+    this.lab.sky.material.visible = false;
+    this.paintedSky.set({ el: c.night ? -10 : c.el, dir: this.lab.sunDir, sunColor: c.sunColor, night: !!c.night, tint: c.sky || {} });
+    // haze takes its colour half from the location and half from the sky's horizon, so the two meet cleanly
+    if (this.lab.scene.fog) this.lab.scene.fog.color.lerp(this.paintedSky.horizon().clone().multiplyScalar(c.night ? 1 : 1.05), c.night ? 0.2 : 0.55);
+    // clouds and rain follow the weather
+    this.clouds.children.forEach(sp => { const b = sp.userData.base; sp.visible = sp.userData.k < c.clouds; sp.position.set(b.x, c.cloudBase + b.y, b.z); });
+    if (c.cloudBelly) this.cloudMats.forEach(m => m.userData.cloud?.belly.setRGB(...c.cloudBelly));
+    if (c.sunMul < 1) this.cloudMats.forEach(m => m.color.setScalar(0.78 + c.sunMul * 0.3));
+    this.rain.visible = !!c.rain && !this.skyTable?.active;
+    if (this.paintedSky && this.skyTable?.active) this.paintedSky.visible = false;
     this.towerU.night.value = c.night ? 1 : c.el < 14 ? 0.35 : 0;
     this.rwyLights.material.color.setScalar(c.night ? 3 : 1);
   }
@@ -771,15 +830,25 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     $('region').value = this.region;
     this.game.setAircraft(this.aircraft);
     this.setView(this.view);
+    document.body.dataset.station = 'flight';
+    this.modes?.enter();
     this.panel();
     lab.ui.setHint('Arrow keys: pitch & bank · +/− or Page Up/Down: power · Space: start/pause · C: change view · Gamepad supported');
     this.drawPanel();
   }
 
+  /** Passthrough mixed reality: the Sky Table. */
+  enterAR(lab) { this.skyTable.enter(lab); this.rain.visible = false; }
+  exitAR(lab) { this.skyTable.exit(lab); this.applyAtmosphere(); }
+
   exit(lab) {
     this.running = false;
+    if (this.skyTable?.active) this.skyTable.exit(lab);
     this.game?.stop();
     this.trainer.setLivery?.('navy'); // the livery colours are shared with the hangar's airplane
+    lab.sky.material.visible = true;
+    this.modes?.exit();
+    delete document.body.dataset.station;
     $('region').hidden = true; $('hud').hidden = true; $('touch').hidden = true;
     lab.camera.near = 0.05; lab.camera.updateProjectionMatrix();
     lab.shadowFollow = null;
@@ -839,6 +908,8 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   }
 
   panel() {
+    if (!this.lab) return;
+    if (this.modes && !(this.campaignOpen && !this.game.mode)) { this.modes.panel(); return; }
     const lab = this.lab, g = this.game;
     const done = lab.progress.missions;
     const xr = lab.renderer.xr.isPresenting;
@@ -866,7 +937,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
         vrText: 'Twelve missions across every location and aircraft. One star unlocks the next.',
         buttons: [
           ...CAMPAIGN.map((m, i) => ({ label: `${open(i) ? '' : '🔒 '}${i + 1}. ${m.title} ${'★'.repeat(stars[i] || 0)}${'☆'.repeat(3 - (stars[i] || 0))}`, primary: open(i) && !(stars[i] > 0) && (i === 0 || stars[i - 1] > 0), onClick: () => { if (!open(i)) { lab.ui.toast('Earn a star on the previous mission to unlock this one'); return; } this.campaignOpen = false; g.startCampaign(i); } })),
-          { label: '← Back', onClick: () => { this.campaignOpen = false; this.panel(); } },
+          { label: '← Back', onClick: () => { this.campaignOpen = false; if (this.modes) this.modes.page = 'challenges'; this.panel(); } },
         ],
         progress: { value: total, max: CAMPAIGN.length * 3, label: `${total} of ${CAMPAIGN.length * 3} campaign stars` },
         foot: 'Fictional aircraft and places. A game built on simplified flight physics.',
@@ -1048,6 +1119,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   step(dt) {
     const s = this.state, inp = this.readInput(dt), A = this.game?.ac || AIRCRAFT.trainer;
     this.inp = inp; // the Sky Challenge models move their control surfaces with it
+    if (s.onGround && this.modes?.full?.active) { this.modes.full.ground(s, inp, dt); return; }
     if (s.onGround) {
       // rolling out after a landing: stay on the runway centre line
       const v = s.speed * 0.5144, h = s.heading * Math.PI / 180;
@@ -1064,6 +1136,14 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     s.stall = s.speed < A.stall;
     if (s.stall) s.pitch -= 6 * dt;
     s.pitch = THREE.MathUtils.clamp(s.pitch, -15, A.maxPitch);
+    // flight-sim situations (see skymodes.js): a dead engine, gusty air, a steady wind
+    const sim = this.sim;
+    if (sim?.engineOut) s.throttle = 0;
+    if (sim?.turb) {
+      this.gust = (this.gust || 0) + dt;
+      s.bank += (Math.sin(this.gust * 1.7) * 0.6 + Math.sin(this.gust * 4.3 + 1) * 0.4) * 9 * sim.turb * dt;
+      s.pitch += (Math.sin(this.gust * 2.3 + 2) * 0.5 + Math.sin(this.gust * 5.1) * 0.5) * 3 * sim.turb * dt;
+    }
     const spdK = A.thr / 68;
     const target = A.base + s.throttle * A.thr - s.pitch * 2.2 * spdK + Math.abs(s.bank) * -0.12 * spdK;
     s.speed += (target - s.speed) * dt * 0.22;
@@ -1078,12 +1158,15 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     s.x += -Math.cos(h) * v * dt;
     s.z += -Math.sin(h) * v * dt;
     s.y += s.vs * FT / 60 * dt;
+    if (sim?.wind) { s.x += sim.wind.x * dt; s.z += sim.wind.z * dt; }
+    if (sim?.engineOut) s.vs = Math.min(s.vs, -450 + s.pitch * 40);
     // terrain awareness
     const gear = this.game ? this.game.gearHeight() : 1.45;
     const ground = this.height(s.x, s.z) + gear;
     s.agl = s.y - Math.max(ground, REGIONS[this.region].water + gear);
     if (s.agl < 0) {
-      if (this.game?.groundContact(s)) { s.y = this.height(s.x, s.z) + gear; s.agl = 0; return; }
+      if (this.game?.groundContact(s) || this.modes?.full?.touchdown(s)) { s.y = this.height(s.x, s.z) + gear; s.agl = 0; return; }
+      if (this.modes?.full?.active) { this.modes.full.fail('Crashed · choose Again to fly the full flight from the start'); this.resetFlight(false); return; }
       if (this.game?.mode && !this.game.done) { this.game.finish('Crashed · choose Retry to fly it again'); this.resetFlight(false); return; }
       this.lab.ui.toast('Terrain contact: flight reset. Plan altitude and terrain clearance.', 'bad');
       this.resetFlight(true);
@@ -1169,7 +1252,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 
   update(dt, t, lab) {
     const s = this.state;
-    if (this.running) this.step(dt);
+    if (this.running) { const n = this.timeScale > 1 ? this.timeScale : 1; for (let i = 0; i < n; i++) this.step(dt); }
     else { const ci = flightInput(this.menuOpen()); if (ci.start) this.toggleRun(); if (ci.view) this.toggleView(); } // controller buttons while parked
     this.rings.forEach(r => (r.visible = !this.game?.mode && this.mission === 3));
     // place the airplane
@@ -1186,7 +1269,9 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     // camera
     const q = this.plane.quaternion;
     const eyeWorld = this.eye.clone().applyQuaternion(q).add(this.plane.position);
-    if (lab.renderer.xr.isPresenting && this.view === 'chase') {
+    if (this.skyTable.active) {
+      this.skyTable.update(); this.cockpit.visible = false;
+    } else if (lab.renderer.xr.isPresenting && this.view === 'chase') {
       // 3rd person in VR: ride behind the aircraft. The view follows its heading only (no roll or pitch), which is far kinder to the stomach.
       const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (90 - s.heading) * Math.PI / 180);
       const D = this.game?.ac.chase || 14, target = this.plane.position.clone().add(new THREE.Vector3(0, D * 0.18 - 1.4, D * 0.9).applyQuaternion(yawQ));
@@ -1225,7 +1310,14 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       lab.camera.lookAt(this.plane.position.x, this.plane.position.y + 1, this.plane.position.z);
     }
     if (this.game && this.game.ac.model !== 'trainer') this.cockpit.visible = false; // other aircraft fly from a pilot-eye camera
+    // their own cockpits (fighter, airliner flight deck, classic and open cockpits): see models/cockpits.js
+    const pit = this.game?.pit();
+    const pitOn = !!pit && this.view === 'cockpit' && !this.skyTable.active && !(lab.renderer.xr.isPresenting && this.view === 'chase');
+    this.game?.pitView(pitOn);
+    if (pitOn) pit.userData.update(s, this.running ? this.inp : null, dt);
     this.game?.update(dt);
+    this.modes?.update(dt);
+    this.rain.update(dt, lab.renderer.xr.isPresenting ? lab.renderer.xr.getCamera() : lab.camera, null);
     // water + windsock + clouds
     this.waterNormal.offset.set(t * 0.004, t * 0.0025);
     if (this.waterR) {
@@ -1244,7 +1336,9 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       this.drawPanel();
       const alt = Math.round(s.y / FT), warn = s.stall ? '<div class="warn">STALL WARNING · lower the nose, add power</div>' : (s.agl !== undefined && s.agl < 150 && this.running ? '<div class="warn">TERRAIN · climb or turn away</div>' : '');
       $('hud').innerHTML = `<div class="row"><div class="g"><small>AIRSPEED</small><b>${Math.round(s.speed)}</b> kt</div><div class="g"><small>ALTITUDE</small><b>${alt.toLocaleString()}</b> ft</div><div class="g"><small>HEADING</small><b>${String(Math.round(s.heading) % 360).padStart(3, '0')}°</b></div><div class="g"><small>VERT SPEED</small><b>${Math.round(s.vs / 10) * 10}</b></div></div>
-<div class="m"><b>${this.game?.mode ? MODES[this.game.mode] : MISSIONS[this.mission].title}</b> · ${this.running ? (this.status || '') : 'Paused: press Start or Space'}<div class="bar"><i style="width:${Math.round((this.statusFrac || 0) * 100)}%"></i></div>Power ${Math.round(s.throttle * 100)}% · Bank ${Math.round(s.bank)}° · ${this.game?.ac.name || ''}</div>${warn}`;
+<div class="m"><b>${this.modes?.full?.active ? 'Full flight · ' + this.modes.full.phaseName : this.modes?.sim ? this.modes.sim.title : this.modes?.tour ? TOURS[this.modes.tour.id].name : this.game?.mode ? MODES[this.game.mode] : MISSIONS[this.mission].title}</b> · ${this.running ? (this.status || '') : 'Paused: press Start or Space'}<div class="bar"><i style="width:${Math.round((this.statusFrac || 0) * 100)}%"></i></div>Power ${Math.round(s.throttle * 100)}% · Bank ${Math.round(s.bank)}° · ${this.game?.ac.name || ''}</div>${warn}`;
     }
   }
 }
+FlightStation.REGIONS = REGIONS;
+FlightStation.MISSIONS = MISSIONS;

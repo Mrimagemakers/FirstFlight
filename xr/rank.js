@@ -44,6 +44,8 @@ export function setCallsign(name) {
 export function boardInfo(key) {
   const [mode, a, b] = key.split(':');
   if (mode === 'race') return { mode, lower: true, unit: 's', course: a, aircraft: b };
+  if (mode === 'online') return { mode, lower: true, unit: 's', course: a };
+  if (mode === 'sim') return { mode, lower: false, unit: 'pts', sim: a };
   if (mode === 'stars' || mode === 'landing') return { mode, lower: false, unit: 'pts', aircraft: a };
   return { mode, lower: false, unit: '' };
 }
@@ -54,6 +56,8 @@ export function xpFor({ mode, medal, score = 0, stars = 0, campaignStars = 0, pe
   if (mode === 'race') xp = 40 + ({ Gold: 120, Silver: 70, Bronze: 35 }[medal] || 0);
   else if (mode === 'stars') xp = 20 + Math.round(score / 20);
   else if (mode === 'landing') xp = 15 + Math.max(0, Math.round(score * 0.8));
+  else if (mode === 'sim') xp = 30 + Math.max(0, Math.round(score));
+  else if (mode === 'online') xp = 60;
   xp += campaignStars * 50;          // each new campaign star
   if (personalBest) xp += 25;
   return xp;

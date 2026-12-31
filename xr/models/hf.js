@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { contactShadow } from '../util.js';
 
-const LOCAL = new URL('../../assets/hf/', import.meta.url).href;
+const LOCAL = window.FF_ROOT ? window.FF_ROOT + 'assets/hf/' : new URL('../../assets/hf/', import.meta.url).href;
 const CDN = 'https://d2ol7oe51mr4n9.cloudfront.net/user_2xqdkXQxcL6UFHjJwLK5drKd1tT/';
 
 /**
