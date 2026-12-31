@@ -309,3 +309,6 @@ body[data-station="flight"] #hud .m{white-space:nowrap;overflow:hidden;text-over
 body[data-station="flight"].ff-flying #hud .m .pw{display:inline}
 body[data-station="flight"] #hud .g{white-space:nowrap}
 @media (max-width:900px),(max-height:520px){ body[data-station="flight"] #hud .g b{font-size:11.5px} body[data-station="flight"].ff-flying #hud .m .pw{display:none} }
+/* Google Photorealistic 3D Tiles attribution (required on screen while the real city shows) */
+.ff-google-credit{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:30;max-width:70vw;padding:3px 10px;border-radius:6px;background:rgba(0,0,0,.42);color:#fff;font:11px/1.4 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.ff-google-credit b{font:600 13px/1 "Product Sans",system-ui,sans-serif;letter-spacing:.01em}
