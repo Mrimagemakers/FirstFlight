@@ -77,6 +77,7 @@ export const EXTRA_REGIONS = {
   metro: { fields: 0.1, name: 'Harbor City', env: 'venice_sunset', az: 245, el: 11, turb: 5, ray: 2.4, exposure: 0.6, fog: ['#b7a99c', 0.000045], grass: [0.85, 0.95, 0.72], rock: [0.9, 0.88, 0.86], sand: [0.78, 0.72, 0.6], snow: 99999, height: 380, water: 0, waterColor: 0x264f60, trees: 0.45, clouds: 0.3, cloudBase: 1800, sunColor: 0xffc88e, city: 1 },
   himalaya: { fields: 0, name: 'Roof of the World', env: 'quarry_01', az: 150, el: 34, turb: 1.6, ray: 0.9, exposure: 0.58, fog: ['#b9c8d8', 0.000018], grass: [0.78, 0.86, 0.62], rock: [0.66, 0.64, 0.66], sand: [0.7, 0.66, 0.6], snow: 3600, height: 5200, water: -9999, waterColor: 0x2f5866, trees: 0.12, clouds: 0.55, cloudBase: 4200, sunColor: 0xfff2e6, peak: true },
   bay: { fields: 0.15, name: 'Golden Bay', env: 'venice_sunset', az: 255, el: 18, turb: 3.5, ray: 1.6, exposure: 0.6, fog: ['#cdbfae', 0.000038], grass: [0.9, 0.98, 0.62], rock: [0.82, 0.74, 0.64], sand: [0.88, 0.8, 0.64], snow: 99999, height: 420, water: 0, waterColor: 0x1d4b5c, trees: 0.55, clouds: 0.35, cloudBase: 900, sunColor: 0xffd2a0, city: 1, cityBlocks: [[350, -9600, 650, 240], [-700, -7600, 450, 110], [600, -5200, 380, 80]], bridge: true },
+  palm: { fields: 0.05, name: 'Palm Coast', env: 'venice_sunset', az: 262, el: 9, turb: 6, ray: 2.6, exposure: 0.74, fog: ['#d9a59a', 0.00004], grass: [0.9, 1.12, 0.62], rock: [0.96, 0.9, 0.86], sand: [1.4, 1.22, 0.96], snow: 99999, height: 120, beach: 1, water: 0, waterColor: 0x0f93a6, trees: 0, clouds: 0.3, cloudBase: 1400, sunColor: 0xff9f72, city: 1, cityBlocks: [[1500, -6500, 650, 270], [1250, -9800, 480, 190], [900, -3900, 320, 95]], palms: true, neon: true, sky: { horizon: 0xff9a7a, zenith: 0x34337f, glow: 0xff6fa6 } },
   night: { fields: 0.1, name: 'City Lights (night)', env: 'moonless_golf', az: 30, el: -9, turb: 1, ray: 0.4, exposure: 1.15, fog: ['#141a26', 0.00005], grass: [0.6, 0.7, 0.6], rock: [0.7, 0.72, 0.78], sand: [0.6, 0.58, 0.55], snow: 99999, height: 380, water: 0, waterColor: 0x0a1626, trees: 0.45, clouds: 0.2, cloudBase: 1800, sunColor: 0x8fa4d6, city: 1, night: true, sunIntensity: 0.35, hemi: 0.22, envIntensity: 0.35 },
 };
 
@@ -113,6 +114,16 @@ export function extraHeight(key, x, z, n, detail, c) {
     const shore = Math.min(1, Math.max(0, (Math.abs(dx) - halfW + 250) / 500));
     const land = 30 + n * 160 + detail * 0.45 + Math.max(0, (-x - 600) / 4000) * c.height * (0.5 + noise2(x * 0.0005, z * 0.0004)) + (dx > 0 ? Math.min(1, dx / 6000) * 380 : 0);
     return land * shore + (-38 + detail * 0.05) * (1 - shore);
+  }
+  if (key === 'palm') {
+    // flat coastal land, a wide beach to the east, the warm sea beyond and a chain of low keys offshore
+    let h = 12 + Math.max(n, -0.5) * 8 + detail * 0.06;
+    if (x > 1700) { const b = x < 2150 ? 6.5 + detail * 0.012 - (x - 1850) * 0.006 : 4.7 - (x - 2150) * 0.05, k = Math.min(1, (x - 1700) / 150); h = h * (1 - k) + b * k; } // a wide sand beach
+    for (const [ix, iz, r] of [[5200, -8000, 650], [6600, -12000, 500], [4300, -14600, 420], [7400, -5200, 380]]) {
+      const k = Math.max(0, 1 - Math.hypot(x - ix, z - iz) / r);
+      if (k > 0) h = Math.max(h, -6 + k * 14 + detail * 0.03);
+    }
+    return Math.max(h, -26);
   }
   if (key === 'metro' || key === 'night') {
     // a broad river valley: gentle hills inland, harbour water along the east side

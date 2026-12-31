@@ -52,6 +52,10 @@ export const LIVERIES = {
   gold: { name: 'PenGame gold', color: 0xc9a466 },
   graphite: { name: 'Graphite', color: 0x50575f },
   emerald: { name: 'Emerald', color: 0x2f8a64 },
+  coastTeal: { name: 'Coast teal pearl', color: 0x1fc6c4, pearl: true },
+  sunsetPink: { name: 'Sunset pink pearl', color: 0xff5f9e, pearl: true },
+  neonViolet: { name: 'Neon violet pearl', color: 0x7d4dff, pearl: true },
+  pearlWhite: { name: 'Pearl white', color: 0xf5f3ef, pearl: true },
 };
 const store = () => { try { return JSON.parse(localStorage.getItem('ff-livery') || '{}'); } catch { return {}; } };
 export const liveryFor = ac => store()[ac] || 'factory';
@@ -67,6 +71,11 @@ export function applyLivery(root, key) {
     for (const m of [].concat(o.material)) {
       if (!m?.isMeshPhysicalMaterial || !m.userData.paint) continue;
       m.userData.baseColor ||= m.color.clone();
+      // pearl schemes: a colour-shifting top coat with fine metallic flake
+      m.iridescence = L.pearl ? 0.65 : 0; m.iridescenceIOR = 1.6; m.iridescenceThicknessRange = [200, 520];
+      m.userData.baseMetal ??= m.metalness;
+      m.metalness = L.pearl ? 0.35 : m.userData.baseMetal;
+      m.needsUpdate = true;
       if (!L.color) m.color.copy(m.userData.baseColor);
       else {
         const c = new THREE.Color(L.color);
