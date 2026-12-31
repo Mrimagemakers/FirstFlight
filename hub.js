@@ -42,7 +42,11 @@
   const nav = $('nav');
   nav.innerHTML = groups.map(([label, items]) => `<p class="nav-label">${label}</p>` + items.map(([p, i, t]) => `<button data-page="${p}"><span class="ni">${i}</span>${t}</button>`).join('')).join('');
   nav.querySelectorAll('button').forEach(b => (b.onclick = () => { if (b.dataset.page === 'encyclopedia' && typeof encArticle !== 'undefined') encArticle = null; document.body.classList.remove('nav-open'); if (b.dataset.page === 'tools') return window.openTool(null); go(b.dataset.page); }));
-  const brand = $('.brand'); if (brand) brand.innerHTML = '↗ <span>FIRST FLIGHT<small>AVIATION CAREERS & TRAINING</small></span>';
+  // First Flight logo mark: a gold jet climbing out of a navy badge with two contrails. Unique ids per copy so a
+  // hidden copy (for example the old sidebar) never breaks the gradients of a visible one.
+  let ffMarkN = 0;
+  window.ffMark = (cls = 'ff-mark') => { const n = ++ffMarkN; return `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="ffbg${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c3647"/><stop offset="1" stop-color="#0b1720"/></linearGradient><linearGradient id="ffau${n}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#b3843c"/><stop offset=".55" stop-color="#e6c27f"/><stop offset="1" stop-color="#fff0c8"/></linearGradient><linearGradient id="fftr${n}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e6c27f" stop-opacity="0"/><stop offset="1" stop-color="#e6c27f" stop-opacity=".9"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ffbg${n})"/><rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.3" fill="none" stroke="#e6c27f" stroke-opacity=".35" stroke-width="1.5"/><path d="M9 50 Q 26 44 37 30" fill="none" stroke="url(#fftr${n})" stroke-width="3" stroke-linecap="round"/><path d="M14 55 Q 30 50 41 37" fill="none" stroke="url(#fftr${n})" stroke-width="2" stroke-linecap="round" opacity=".6"/><g transform="translate(40 25) rotate(-40)"><path d="M17 0c0-1.3-1.2-2.1-3-2.1H5.6L-2.3-13.5h-3.6L-2-2.1h-7.8l-3.2-4.5h-2.7l1.9 6.6-1.9 6.6h2.7l3.2-4.5H-2L-5.9 13.5h3.6L5.6 2.1H14c1.8 0 3-.8 3-2.1z" fill="url(#ffau${n})"/></g></svg>`; };
+  const brand = $('.brand'); if (brand) brand.innerHTML = ffMark() + '<span>FIRST FLIGHT<small>AVIATION CAREERS & TRAINING</small></span>';
   const label = $('.label'); if (label) label.remove();
   const bottom = $('.aside-bottom'); if (bottom) bottom.innerHTML = '<span class="badge">CAREERS · XR · ACADEMY</span><p>Explore aviation work.<br>Practice it safely in 3D and VR.</p><small>U.S.-focused learning framework</small>';
   const header = $('header');
@@ -50,7 +54,7 @@
   const SECTION = { careers: groups[1][1].map(x => x[0]).concat(['hub']), academy: groups[3][1].map(x => x[0]) };
   const sectionOf = p => SECTION.careers.includes(p) ? 'careers' : SECTION.academy.includes(p) ? 'academy' : p === 'leaderboard' ? 'leaderboard' : 'play';
   document.body.classList.add('ff-top');
-  header.innerHTML = `<div class="tn-l"><button class="tn-brand" onclick="go('home')" aria-label="First Flight home">↗ <b>FIRST FLIGHT</b></button>
+  header.innerHTML = `<div class="tn-l"><button class="tn-brand" onclick="go('home')" aria-label="First Flight home">${ffMark()}<span class="tn-word"><b>FIRST FLIGHT</b><small>FLY · LEARN · EXPLORE</small></span></button>
 <div class="tn" role="navigation" aria-label="Main"><button data-sec="play" onclick="go('home')">Play</button><button data-sec="online" onclick="ffOnline()">Fly online</button><button data-sec="leaderboard" onclick="go('leaderboard')">Leaderboard</button><button data-sec="careers" onclick="go('hub')">Careers</button><button data-sec="academy" onclick="go('learn')">Academy</button></div></div>
 <div class="hdr-r"><span class="tn-rank" id="tnRank"></span><button class="btn hdr-fly" onclick="ffFly()">▶ Play free</button></div>
 <div class="subnav" id="subnav" hidden></div>`;
@@ -66,7 +70,7 @@
   };
   addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 8), { passive: true });
   $('footer').innerHTML = `<div class="ft-top">
-  <div class="ft-brand"><b>↗ FIRST FLIGHT</b><p>Aviation careers, new-hire learning and a 3D & VR flight game, free in your browser.</p><button class="btn hdr-fly" onclick="ffFly()">▶ Fly now</button></div>
+  <div class="ft-brand"><b class="ft-logo">${ffMark()}FIRST FLIGHT</b><p>Aviation careers, new-hire learning and a 3D & VR flight game, free in your browser.</p><button class="btn hdr-fly" onclick="ffFly()">▶ Fly now</button></div>
   <nav class="ft-col" aria-label="Play"><h4>Play</h4><button onclick="ffFly()">Free flight</button><button onclick="ffOnline()">Fly online</button><button onclick="ffCampaign()">Campaign</button><button onclick="go('leaderboard')">Leaderboard & ranks</button><button onclick="go('sim')">3D & VR lab</button><button onclick="go('ar')">AR aircraft explorer</button></nav>
   <nav class="ft-col" aria-label="Careers"><h4>Careers</h4><button onclick="go('new')">New to aviation</button><button onclick="go('paths')">Career paths</button><button onclick="go('onboarding')">First 90 days</button><button onclick="go('jobs')">Job search</button></nav>
   <nav class="ft-col" aria-label="Academy"><h4>Academy</h4><button onclick="go('learn')">Pilot handbook</button><button onclick="go('courses')">Courses</button><button onclick="go('quiz')">Knowledge check</button><button onclick="go('encyclopedia')">Encyclopedia</button></nav>

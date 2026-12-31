@@ -537,3 +537,23 @@ body.ff-top[data-page=home] #view{max-width:1360px;padding-top:18px}
   .hx-more{grid-template-columns:1fr}
   .hx-dots .sp-caption{display:none}
 }
+/* ==================================================================== First Flight logo */
+.ff-mark{width:34px;height:34px;flex:none;display:block;filter:drop-shadow(0 3px 8px #0006)}
+.tn-brand{gap:10px}
+.tn-word{display:flex;flex-direction:column;align-items:flex-start;line-height:1.05}
+.tn-word small{font:700 8.5px 'DM Sans';letter-spacing:2.6px;color:var(--gold,#d6b273);margin-top:3px}
+.brand .ff-mark{width:30px;height:30px}
+.brand{display:flex;align-items:center;gap:10px}
+.ft-logo{display:flex;align-items:center;gap:10px}
+.ft-logo .ff-mark{width:30px;height:30px}
+@media(max-width:760px){
+  body.ff-top header{position:sticky;top:0;z-index:40}
+  .tn-l{flex-wrap:wrap;height:auto;gap:0 10px;width:100%;padding-top:8px}
+  .tn-brand{height:44px}
+  .tn-brand b{display:inline}
+  .tn-word small{display:none}
+  .ff-mark{width:30px;height:30px}
+  .tn{width:100%;margin:0 -9px;padding-bottom:6px}
+  body.ff-top header .hdr-r{display:flex;position:absolute;right:clamp(16px,4vw,48px);top:12px}
+  body.ff-top header .hdr-r .btn.hdr-fly{padding:9px 16px;font-size:14px}
+}

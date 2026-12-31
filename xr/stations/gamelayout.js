@@ -37,6 +37,11 @@ export function installGameLayout(st) {
   });
   // tapping the folded menu opens it
   document.getElementById('panel')?.addEventListener('click', e => { if (document.body.classList.contains('panel-collapsed') && !e.target.closest('#panelToggle')) document.body.classList.remove('panel-collapsed'); });
+  // a big, obvious Start button whenever the plane is parked or paused (keyboard players can still press Space)
+  const go = document.createElement('button'); go.className = 'ff-go'; go.type = 'button';
+  go.innerHTML = '<span>▶</span> Start flying';
+  go.addEventListener('click', () => { if (!st.running) st.toggleRun(); go.blur(); });
+  document.body.append(go);
   // a gentle nudge to turn phones sideways
   const turn = document.createElement('div'); turn.className = 'ff-turn'; turn.textContent = '↻ Turn your phone sideways for the best view';
   document.body.append(turn);
