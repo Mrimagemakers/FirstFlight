@@ -373,7 +373,7 @@ export class Lab {
   /** Station-specific post settings merged with the player's graphics settings. */
   updatePost() {
     const q = quality(), st = this.station?.post || {};
-    this.post.configure({ enabled: q.post, ao: q.ao && settings.ao && st.ao !== false, bloom: settings.bloom && st.bloom !== false, smaa: q.smaa, msaa: q.msaa, aoSamples: q.aoSamples, aoRadius: st.aoRadius ?? 0.6, bloomStrength: st.bloomStrength ?? 0.22, bloomThreshold: st.bloomThreshold, bloomRadius: st.bloomRadius, warmth: st.warmth ?? 0, vignette: st.vignette ?? 0.28, saturation: st.saturation, contrast: st.contrast, split: st.split });
+    this.post.configure({ enabled: q.post, ao: q.ao && settings.ao && st.ao !== false, bloom: settings.bloom && st.bloom !== false, smaa: q.smaa, msaa: q.msaa, aoSamples: q.aoSamples, aoRadius: st.aoRadius ?? 0.6, bloomStrength: st.bloomStrength ?? 0.22, bloomThreshold: st.bloomThreshold, bloomRadius: st.bloomRadius, warmth: st.warmth ?? 0, vignette: st.vignette ?? 0.28, saturation: st.saturation, contrast: st.contrast, split: st.split, shafts: st.shafts });
   }
 
   frame() {

@@ -1,7 +1,7 @@
 // Station 05: flight practice over six realistic regions, seen from a detailed trainer cockpit.
 import { pilot, rankOf } from '../rank.js';
 import * as THREE from 'three';
-import { shadeCloud, polishAircraft, makeSky } from '../look.js';
+import { shadeCloud, polishAircraft, makeSky, makeCirrus } from '../look.js';
 import { mesh, box, cyl, rod, sphere, canvasTexture, noise2, rand, roundedBox, lathe } from '../util.js';
 import { materials } from '../materials.js';
 import { buildTrainer, TRAINER_GROUND } from '../models/trainer.js';
@@ -13,6 +13,7 @@ import { flightInput, readTilt, tiltSupported, setTilt, calibrateTilt, config as
 import { SkyModes, SIMS, TOURS } from './skymodes.js';
 import { conditions, Rain } from './worlds.js';
 import { SkyTable } from './skytable.js';
+import { installGameLayout, layoutTick, layoutOff } from './gamelayout.js';
 import { SkyGame, AIRCRAFT, EXTRA_REGIONS, extraHeight, CITY, COURSES, MODES, buildBridge, CAMPAIGN, campaignStars } from './flightgame.js';
 
 const FT = 0.3048;
@@ -302,6 +303,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const cloudMats = [0, 1, 2, 3, 4, 5].map(k => shadeCloud(new THREE.SpriteMaterial({ map: lab.tex(`skycloud${k}.png`, { srgb: true }), transparent: true, depthWrite: false, fog: true })));
     this.cloudMats = cloudMats;
     this.clouds = new THREE.Group(); root.add(this.clouds);
+    this.cirrus = makeCirrus(); root.add(this.cirrus);
     const cr = rand(77);
     for (let c = 0; c < Math.round(70 * (quality().clouds || 1)); c++) {
       const cx = (cr() - 0.5) * 28000, cz = -7000 + (cr() - 0.5) * 32000;
@@ -354,7 +356,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     // engine audio (created on first user gesture)
     this.audio = null;
     this.sound = lab.settings?.engine !== false;
-    this.post = { ao: false, bloomStrength: 0.3, bloomThreshold: 0.82, bloomRadius: 0.6, vignette: 0.3, saturation: 1.14, contrast: 0.26, split: 0.65 };
+    this.post = { ao: false, bloomStrength: 0.3, bloomThreshold: 0.82, bloomRadius: 0.6, vignette: 0.3, saturation: 1.14, contrast: 0.26, split: 0.65, shafts: 0.55 };
     this.ambience = 'flight';
     this.state = this.initialState();
     this.running = false;
@@ -812,6 +814,10 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     if (c.cloudBelly) this.cloudMats.forEach(m => m.userData.cloud?.belly.setRGB(...c.cloudBelly));
     if (c.sunMul < 1) this.cloudMats.forEach(m => m.color.setScalar(0.78 + c.sunMul * 0.3));
     this.rain.visible = !!c.rain && !this.skyTable?.active;
+    // high cirrus: brightest at sunrise and sunset, hidden under overcast and in the Sky Table
+    this.cirrus.visible = !c.rain && c.clouds < 0.99 && !this.skyTable?.active;
+    this.cirrus.material.opacity = c.night ? 0.12 : c.el < 15 ? 0.7 : 0.45;
+    this.cirrus.material.color.set(c.night ? 0x4a5670 : c.el < 15 ? new THREE.Color(c.sunColor).lerp(new THREE.Color(0xffffff), 0.35) : 0xffffff);
     if (this.paintedSky && this.skyTable?.active) this.paintedSky.visible = false;
     this.towerU.night.value = c.night ? 1 : c.el < 14 ? 0.35 : 0;
     this.rwyLights.material.color.setScalar(c.night ? 3 : 1);
@@ -831,6 +837,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     this.game.setAircraft(this.aircraft);
     this.setView(this.view);
     document.body.dataset.station = 'flight';
+    installGameLayout(this);
     this.modes?.enter();
     this.panel();
     lab.ui.setHint('Arrow keys: pitch & bank · +/− or Page Up/Down: power · Space: start/pause · C: change view · Gamepad supported');
@@ -849,6 +856,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     lab.sky.material.visible = true;
     this.modes?.exit();
     delete document.body.dataset.station;
+    layoutOff();
     $('region').hidden = true; $('hud').hidden = true; $('touch').hidden = true;
     lab.camera.near = 0.05; lab.camera.updateProjectionMatrix();
     lab.shadowFollow = null;
@@ -1058,6 +1066,8 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
     const k = this.keys, t = this.touch;
     let roll = (k.has('ArrowRight') || t.ArrowRight ? 1 : 0) - (k.has('ArrowLeft') || t.ArrowLeft ? 1 : 0);
     let pitch = (k.has('ArrowDown') || t.ArrowDown ? 1 : 0) - (k.has('ArrowUp') || t.ArrowUp ? 1 : 0);
+    // phone and tablet thumb stick (gamelayout.js): drag down raises the nose
+    const ts = this.touchStick; if (ts?.active) { if (ts.x) roll = ts.x; if (ts.y) pitch = ts.y; }
     let thr = (k.has('Equal') || k.has('NumpadAdd') || k.has('PageUp') ? 1 : 0) - (k.has('Minus') || k.has('NumpadSubtract') || k.has('PageDown') ? 1 : 0);
     // phone VR: tilt your head to bank, look up/down to climb or descend
     const cb = this.lab.cardboard?.active && this.running ? this.lab.cardboard.flightInput() : null;
@@ -1252,6 +1262,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
 
   update(dt, t, lab) {
     const s = this.state;
+    layoutTick(this);
     if (this.running) { const n = this.timeScale > 1 ? this.timeScale : 1; for (let i = 0; i < n; i++) this.step(dt); }
     else { const ci = flightInput(this.menuOpen()); if (ci.start) this.toggleRun(); if (ci.view) this.toggleView(); } // controller buttons while parked
     this.rings.forEach(r => (r.visible = !this.game?.mode && this.mission === 3));
@@ -1336,7 +1347,7 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
       this.drawPanel();
       const alt = Math.round(s.y / FT), warn = s.stall ? '<div class="warn">STALL WARNING · lower the nose, add power</div>' : (s.agl !== undefined && s.agl < 150 && this.running ? '<div class="warn">TERRAIN · climb or turn away</div>' : '');
       $('hud').innerHTML = `<div class="row"><div class="g"><small>AIRSPEED</small><b>${Math.round(s.speed)}</b> kt</div><div class="g"><small>ALTITUDE</small><b>${alt.toLocaleString()}</b> ft</div><div class="g"><small>HEADING</small><b>${String(Math.round(s.heading) % 360).padStart(3, '0')}°</b></div><div class="g"><small>VERT SPEED</small><b>${Math.round(s.vs / 10) * 10}</b></div></div>
-<div class="m"><b>${this.modes?.full?.active ? 'Full flight · ' + this.modes.full.phaseName : this.modes?.sim ? this.modes.sim.title : this.modes?.tour ? TOURS[this.modes.tour.id].name : this.game?.mode ? MODES[this.game.mode] : MISSIONS[this.mission].title}</b> · ${this.running ? (this.status || '') : 'Paused: press Start or Space'}<div class="bar"><i style="width:${Math.round((this.statusFrac || 0) * 100)}%"></i></div>Power ${Math.round(s.throttle * 100)}% · Bank ${Math.round(s.bank)}° · ${this.game?.ac.name || ''}</div>${warn}`;
+<div class="m"><b>${this.modes?.full?.active ? 'Full flight · ' + this.modes.full.phaseName : this.modes?.sim ? this.modes.sim.title : this.modes?.tour ? TOURS[this.modes.tour.id].name : this.game?.mode ? MODES[this.game.mode] : MISSIONS[this.mission].title}</b> · ${this.running ? (this.status || '') : 'Paused: press Start or Space'}<div class="bar"><i style="width:${Math.round((this.statusFrac || 0) * 100)}%"></i></div><span class="pw"> · Power ${Math.round(s.throttle * 100)}% · Bank ${Math.round(s.bank)}° · ${this.game?.ac.name || ''}</span></div>${warn}`;
     }
   }
 }

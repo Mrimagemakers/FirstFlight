@@ -31,6 +31,7 @@ export class SkyTable {
     st.plane.scale.multiplyScalar(70);
     lab.sun.castShadow = false;
     if (st.paintedSky) st.paintedSky.visible = false;
+    if (st.cirrus) st.cirrus.visible = false;
     lab.camera.near = 0.02; lab.camera.updateProjectionMatrix();
     lab.ui.toast('Sky Table: your world is on the table in front of you. Fly with the sticks as usual.', 'good');
   }

@@ -34,9 +34,18 @@ export function pilot() {
 }
 function save(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ } }
 
+// Callsign filter for a mixed-age audience: names containing these are shown as "Pilot".
+const BLOCK = ['fuck', 'fuk', 'shit', 'bitch', 'cunt', 'dick', 'cock', 'pussy', 'whore', 'slut', 'bastard', 'asshole', 'nigg', 'fag', 'retard', 'rape', 'nazi', 'hitler', 'porn', 'sex', 'penis', 'vagina', 'boob', 'tits', 'kkk', 'kill', 'suicide', 'wank', 'twat', 'jizz', 'cum'];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's' };
+export function niceName(name) {
+  const n = String(name || '');
+  const flat = n.toLowerCase().replace(/[0-9@$]/g, c => LEET[c] || c).replace(/[^a-z]/g, '');
+  return BLOCK.some(w => flat.includes(w)) ? 'Pilot' : n;
+}
+
 export function setCallsign(name) {
   const p = pilot(), clean = String(name || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 18);
-  if (clean.length >= 2) { p.callsign = clean; save(p); }
+  if (clean.length >= 2 && niceName(clean) === clean) { p.callsign = clean; save(p); }
   return p.callsign;
 }
 

@@ -252,3 +252,60 @@ body[data-station="flight"] #pActions button.primary:first-child{grid-column:1/-
 /* In the flying game the training-station tabs and the location picker live in the menus instead */
 body[data-station="flight"] #tabs, body[data-station="flight"] #region{display:none}
 body[data-station="flight"] #vrBtn:disabled{display:none}
+
+/* ============================================================ flying layout (gamelayout.js) */
+/* while flying: the menu folds into a pill, the hint hides, the instruments slim down */
+body[data-station="flight"].ff-flying #hint{opacity:0;pointer-events:none}
+body[data-station="flight"].panel-collapsed #panel{max-height:50px;width:250px;padding:12px 44px 12px 16px;overflow:hidden;cursor:pointer}
+body[data-station="flight"].panel-collapsed #panel #pTag{display:none}
+body[data-station="flight"].panel-collapsed #panel h1{font-size:15px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-station="flight"].ff-flying #hud{width:auto;min-width:420px;left:50%;right:auto;top:auto;bottom:16px;transform:translateX(-50%);padding:8px 12px;background:rgba(8,16,24,.55)}
+body[data-station="flight"].ff-flying #hud .row{grid-template-columns:repeat(4,96px);gap:6px}
+body[data-station="flight"].ff-flying #hud .g b{font-size:16px}
+body[data-station="flight"].ff-flying #hud .m{margin-top:6px;font-size:11.5px;text-align:center}
+body[data-station="flight"].ff-flying #hud .m .bar{display:none}
+.ff-stick,.ff-keys,.ff-turn{display:none}
+
+/* phones and tablets */
+body.ff-touch[data-station="flight"] #touch .pad{display:none}
+body.ff-touch[data-station="flight"] #touch{left:0;right:0;bottom:0;top:auto;display:block;pointer-events:none;height:0}
+body.ff-touch[data-station="flight"] .ff-stick{display:block;position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.08),rgba(8,16,24,.45));border:1px solid rgba(255,255,255,.22);pointer-events:auto;touch-action:none;backdrop-filter:blur(6px)}
+.ff-stick i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:linear-gradient(#e2c58e,#b8924f);box-shadow:0 6px 18px rgba(0,0,0,.4);transition:transform .12s}
+.ff-stick.on i{transition:none}
+.ff-stick span{position:absolute;left:0;right:0;bottom:-18px;text-align:center;font-size:10px;letter-spacing:1px;color:rgba(255,255,255,.6);text-transform:uppercase}
+body.ff-touch[data-station="flight"] #touch .throttle{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));pointer-events:auto;padding:8px 12px}
+body.ff-touch[data-station="flight"] #touch .throttle input{height:120px;width:36px}
+body.ff-touch[data-station="flight"] .ff-keys{display:flex;flex-direction:column;gap:8px;position:fixed;right:calc(92px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));pointer-events:auto}
+.ff-keys button{width:48px;height:48px;border-radius:50%;padding:0;font-size:18px;background:rgba(8,16,24,.6);border:1px solid rgba(255,255,255,.22)}
+body.ff-touch[data-station="flight"] .zoom-ctl{display:none}
+@media (max-width:900px),(max-height:520px){
+  body[data-station="flight"] #panel{left:calc(10px + env(safe-area-inset-left));right:auto;top:auto;bottom:10px;width:min(380px,calc(100% - 20px));max-height:min(62%,420px);padding:14px}
+  body[data-station="flight"]:not(.ff-flying) #touch{display:none!important}
+  body[data-station="flight"].panel-collapsed #panel{top:calc(10px + env(safe-area-inset-top));bottom:auto;width:200px;max-height:44px;padding:10px 40px 10px 14px}
+  body[data-station="flight"] #hud{left:50%;right:auto;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));bottom:auto;width:auto;min-width:0;padding:6px 8px}
+  body[data-station="flight"].ff-flying #hud{top:calc(8px + env(safe-area-inset-top));bottom:auto;min-width:0}
+  body[data-station="flight"] #hud .row,body[data-station="flight"].ff-flying #hud .row{grid-template-columns:repeat(4,72px);gap:4px}
+  body[data-station="flight"] #hud .g{padding:3px 6px}
+  body[data-station="flight"] #hud .g b{font-size:13px}
+  body[data-station="flight"] #hud .m{display:block;font-size:10.5px;margin-top:3px;text-align:center;max-width:300px}
+  body[data-station="flight"] #hud .m .bar{display:none}
+  body[data-station="flight"].ff-flying #top{opacity:0;pointer-events:none}
+  body[data-station="flight"] #hint{display:none}
+}
+@media (orientation:portrait) and (max-width:700px){
+  body[data-station="flight"] .ff-turn{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(8,16,24,.8);color:#fff;padding:10px 16px;border-radius:99px;font-size:13px;z-index:6;pointer-events:none;animation:ffTurn 6s forwards}
+}
+@keyframes ffTurn{0%,80%{opacity:1}100%{opacity:0}}
+body[data-station="flight"].panel-collapsed #panel #pText,body[data-station="flight"].panel-collapsed #panel #pActions,body[data-station="flight"].panel-collapsed #panel #pProgress,body[data-station="flight"].panel-collapsed #panel #pFoot{display:none}
+body[data-station="flight"] #hud .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px),(max-height:520px){
+  body[data-station="flight"] #hud .row,body[data-station="flight"].ff-flying #hud .row{grid-template-columns:repeat(4,64px)}
+  body[data-station="flight"] #hud .g small{font-size:7px;letter-spacing:.6px;white-space:nowrap;overflow:hidden}
+  body[data-station="flight"] #hud .g b{font-size:12px;white-space:nowrap}
+  body[data-station="flight"] #hud .m{max-width:270px;font-size:10px}
+  body[data-station="flight"]:not(.ff-flying) #hud{display:none}
+}
+#hud .m .pw{display:block}
+body[data-station="flight"].ff-flying #hud .m .pw{display:inline}
+body[data-station="flight"] #hud .g{white-space:nowrap}
+@media (max-width:900px),(max-height:520px){ body[data-station="flight"] #hud .g b{font-size:11.5px} body[data-station="flight"].ff-flying #hud .m .pw{display:none} }

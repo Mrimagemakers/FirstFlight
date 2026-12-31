@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildCraft, CRAFT_SPECS } from './models/craft.js';
-import { pilot } from './rank.js';
+import { pilot, niceName } from './rank.js';
 
 export const SKY_SERVER = document.querySelector('meta[name="ff-sky"]')?.content || 'https://firstflight-sky.mrimagemakers-414.workers.dev';
 const COLORS = ['#f2c46b', '#5cc8ff', '#ff6b6b', '#7ee081', '#c792ff', '#ffa94d', '#4dd4c6', '#ff8ad8'];
@@ -156,7 +156,7 @@ export class SkyNet {
       case 'emote': this.emit('emote', this.players.get(m.id) || (m.id === this.you ? { name: 'You' } : null), m.e); break;
     }
   }
-  addPlayer(p) { this.players.set(p.id, p); if (!this.ghosts.has(p.id)) this.ghosts.set(p.id, new Ghost(this.root, p)); }
+  addPlayer(p) { p.name = niceName(p.name); this.players.set(p.id, p); if (!this.ghosts.has(p.id)) this.ghosts.set(p.id, new Ghost(this.root, p)); }
   clearGhosts() { for (const g of this.ghosts.values()) g.dispose(); this.ghosts.clear(); this.players.clear(); }
 
   send(m) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }

@@ -3,9 +3,9 @@
 //     <meta name="ff-leaderboard" content="https://…">. Open to every player, on every site that hosts the game.
 //  2. The Claude artifact's shared database, when the game is opened as a Claude artifact.
 //  3. This device only: your own records against clearly marked AI rival pilots, so ranks still mean something offline.
-import { pilot, rankOf, boardInfo, markSynced, RANKS } from './rank.js';
+import { pilot, rankOf, boardInfo, markSynced, RANKS, niceName } from './rank.js';
 
-const clean = s => String(s ?? '').slice(0, 40);
+const clean = s => niceName(String(s ?? '').slice(0, 40));
 const entryFrom = p => ({ callsign: clean(p.callsign), xp: p.xp | 0, rank: rankOf(p.xp).index, flights: p.flights | 0, bests: p.bests || {} });
 
 // ------------------------------------------------------------------ 1. leaderboard server
@@ -15,7 +15,7 @@ function httpBoard(url) {
   return {
     kind: 'global', label: 'Global leaderboard', canPost: true,
     async post(p) { const r = await fetch(base + '/pilot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, ...entryFrom(p) }) }); if (!r.ok) throw new Error('post ' + r.status); },
-    async top(key, n = 50) { const r = await fetch(`${base}/top?board=${encodeURIComponent(key)}&n=${n}&me=${id}`); if (!r.ok) throw new Error('top ' + r.status); return r.json(); },
+    async top(key, n = 50) { const r = await fetch(`${base}/top?board=${encodeURIComponent(key)}&n=${n}&me=${id}`); if (!r.ok) throw new Error('top ' + r.status); return (await r.json()).map(e => ({ ...e, callsign: clean(e.callsign) })); },
   };
 }
 

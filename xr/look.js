@@ -153,3 +153,37 @@ export function makeSky() {
   sky.horizon = () => u.horizon.value;
   return sky;
 }
+
+// ------------------------------------------------------------------ high cirrus
+/** Wispy ice-cloud streaks high above the cumulus: a big soft sheet that follows the camera. */
+export function makeCirrus() {
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  // stretched fractal noise: long brush strokes along x
+  const grid = (cells, seed) => { let s = seed; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); return Array.from({ length: cells * cells }, r); };
+  const oct = [[4, 16, 0.5, 11], [8, 40, 0.3, 23], [16, 80, 0.2, 37]].map(([cy, cx, a, sd]) => ({ cy, cx, a, g: grid(Math.max(cy, cx), sd), n: Math.max(cy, cx) }));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0;
+    for (const o of oct) {
+      const fx = x / N * o.cx, fy = y / N * o.cy, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, n = o.n;
+      const at = (i, j) => o.g[((j % o.cy) * n + (i % o.cx)) % o.g.length];
+      const a = at(x0, y0), b = at(x0 + 1, y0), cc = at(x0, y0 + 1), e = at(x0 + 1, y0 + 1), sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      v += o.a * ((a * (1 - sx) + b * sx) * (1 - sy) + (cc * (1 - sx) + e * sx) * sy);
+    }
+    const edge = Math.min(1, Math.min(x, N - x, y, N - y) / 60);
+    const al = Math.max(0, (v - 0.52) * 2.6) * edge;
+    const i = (y * N + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.min(255, al * 255);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false, opacity: 0.55 });
+  // fade towards the horizon so the sheet never shows as a wall of haze
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCW;').replace('#include <project_vertex>', '#include <project_vertex>\nvCW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCW;').replace('#include <opaque_fragment>', 'vec3 cd = vCW - cameraPosition; diffuseColor.a *= smoothstep(0.08, 0.35, cd.y / length(cd));\n#include <opaque_fragment>');
+  };
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(50000, 50000, 8, 8).rotateX(Math.PI / 2), mat);
+  m.position.y = 9500; m.renderOrder = -50; m.frustumCulled = false; m.name = 'cirrus';
+  m.onBeforeRender = (r, sc, cam) => { const p = cam.getWorldPosition(m.userData.p ||= new THREE.Vector3()); m.position.x = p.x * 0.85; m.position.z = p.z * 0.85; };
+  return m;
+}
