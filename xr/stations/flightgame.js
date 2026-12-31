@@ -12,6 +12,7 @@ import { fighterSpec, fighterPhysics, FIGHTER_SEEDS, STEALTH_SPEC } from '../mod
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { polishAircraft } from '../look.js';
 import { buildCockpitFor, PIT_TYPE, PIT_EYE_X } from '../models/cockpits.js';
+import { applyLivery, liveryFor } from './worlds.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // ------------------------------------------------------------------ drop-in aircraft models
@@ -409,9 +410,13 @@ export class SkyGame {
       this.pits[k]?.position.copy(st.eye);
     }
     this.pitHidden = null; // recompute which outside parts block the cockpit view
+    this.repaint();
     if (st.lab) st.setView(st.view);
     this.smokeOn = !!a.smoke;
   }
+
+  /** Apply the chosen paint scheme to the current aircraft's models. */
+  repaint() { const k = this.st.aircraft, lv = liveryFor(k); applyLivery(this.builtIn?.(), lv); applyLivery(this.custom?.[k], lv); }
 
   /** The cockpit for the current aircraft, if it has one of the new ones. */
   pit() { return this.pits?.[this.st.aircraft] || null; }
@@ -494,6 +499,7 @@ export class SkyGame {
       Object.assign(holder.userData, { props, propDiscs, surfaces, glows, spinAxis: e.spinAxis || 'z', keepGear: !!e.keepGear });
       polishAircraft(holder);
       this.st.plane.add(holder);
+      if (key === this.st.aircraft) setTimeout(() => this.repaint(), 0);
       this.custom[key] = holder;
       holder.visible = this.st.aircraft === key;
       if (holder.visible) { this.hideBuiltIn(true); this.placeNav(); }

@@ -8,6 +8,8 @@ import { pilot, rankOf, setCallsign, record as recordResult } from '../rank.js';
 import { sync as syncBoard } from '../leaderboard.js';
 import { snapshot, shareFile, shareText, xUrl, facebookUrl, ClipRecorder } from '../share.js';
 import { tiltSupported, setTilt, config as controlsConfig } from '../controllers.js';
+import { FullFlight, routeFor } from './fullflight.js';
+import { TIMES, WEATHER, LIVERIES, liveryFor, setLivery } from './worlds.js';
 
 const FT = 0.3048;
 const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
@@ -52,6 +54,8 @@ export class SkyModes {
     this.raceIdx = 0; this.lastNext = 0;
     this.results = null; this.formOn = false; this.formTime = 0;
     st.mission = 4; // parked in free-flight mode until a lesson is picked
+    this.full = new FullFlight(st, this);
+    st.lab?.xrSupport?.().then(x => { this.canAR = x.ar && x.vr; }).catch(() => {});
     // an invitation link (?room=CODE) opens straight into that room
     const q = new URLSearchParams(location.search).get('room');
     if (q && /^[A-Za-z0-9-]{3,24}$/.test(q)) this.pendingRoom = q.toUpperCase();
@@ -66,7 +70,7 @@ export class SkyModes {
     const m = this.pendingMode; this.pendingMode = null;
     if (m === 'free') setTimeout(() => this.startFree(), 300);
     else if (m === 'campaign') { this.st.campaignOpen = true; }
-    else if (['online', 'sims', 'tours', 'challenges'].includes(m)) this.page = m;
+    else if (['online', 'sims', 'tours', 'challenges', 'full', 'setup'].includes(m)) this.page = m;
   }
   exit() { this.endSim(); this.endTour(); this.setWingman(false); this.clip?.stop(); this.clip = null; }
 
@@ -74,22 +78,24 @@ export class SkyModes {
   /** The side panel (and the VR panel, which mirrors it). Returns true when this module drew it. */
   panel() {
     const st = this.st, g = this.g, ui = this.lab.ui;
-    if (g.mode || this.free || this.tour) return this.flyingPanel();
+    if (g.mode || this.free || this.tour || this.full.active || this.full.result) return this.flyingPanel();
     const r = REG(st), p = pilot(), rk = rankOf(p.xp);
     const status = `${rk.badge} ${rk.name} · ${p.xp.toLocaleString()} XP · ${esc(p.callsign)}`;
     const back = { label: '← Back', onClick: () => this.go('home') };
     const pages = {
       home: () => ({
         tag: `${r.name} · ${g.ac.name}`, title: 'Where to?',
-        html: `<p class="ff-sub">${status}</p><p>Pick a way to fly. Change your aircraft, location and view under <b>Plane &amp; place</b>.</p>`,
+        html: `<p class="ff-sub">${status}</p><p>Pick a way to fly. Change your aircraft, paint, world, time of day and weather under <b>Plane, world &amp; sky</b>.</p>`,
         vrText: 'Pick a way to fly: free flight, challenges, online, flight sims or a scenic tour.',
         buttons: [
           { label: '✈  Free flight', primary: true, onClick: () => this.startFree() },
+          { label: '🛫  Full flights', onClick: () => this.go('full') },
           { label: '🏁  Challenges', onClick: () => this.go('challenges') },
           { label: `🌐  Fly online${this.net?.connected ? ' ●' : ''}`, onClick: () => this.go('online') },
           { label: '🎓  Flight sims', onClick: () => this.go('sims') },
           { label: '🗺  Scenic tours', onClick: () => this.go('tours') },
-          { label: '⚙  Plane & place', onClick: () => this.go('setup') },
+          { label: '⚙  Plane, world & sky', onClick: () => this.go('setup') },
+          ...(this.canAR ? [{ label: '🥽  Sky Table · mixed reality', onClick: () => this.startTable() }] : []),
         ],
         progress: { value: rk.progress * 100, max: 100, label: rk.next ? `${rk.next.xp - p.xp} XP to ${rk.next.name}` : 'Top rank reached' },
         foot: 'A game built on simplified flight physics. Real aircraft fly very differently.',
@@ -131,11 +137,12 @@ export class SkyModes {
         buttons: [...Object.entries(TOURS).map(([k, t]) => ({ label: `🗺  ${t.name}`, onClick: () => this.startTour(k) })), back],
       }),
       setup: () => ({
-        tag: 'Plane & place', title: 'Plane & place',
+        tag: 'Plane, world & sky', title: 'Plane, world & sky',
         html: `<p><b>${g.ac.name}</b>: ${esc(g.ac.blurb)}</p>`,
         buttons: [
-          { label: `✈  ${g.ac.name} ▸`, primary: true, onClick: () => { const k = Object.keys(AIRCRAFT); g.setAircraft(k[(k.indexOf(st.aircraft) + 1) % k.length]); st.resetFlight(false); this.net?.send({ t: 'ac', ac: st.aircraft }); st.panel(); } },
-          { label: `📍  ${r.name} ▸`, onClick: () => { const k = Object.keys(REGIONS(st)); st.setRegion(k[(k.indexOf(st.region) + 1) % k.length]); } },
+          { label: `✈  ${g.ac.name} ▸`, primary: true, onClick: () => this.nextAircraft() },
+          { label: `🎨  Paint: ${LIVERIES[liveryFor(st.aircraft)].name} ▸`, onClick: () => { const k = Object.keys(LIVERIES); setLivery(st.aircraft, k[(k.indexOf(liveryFor(st.aircraft)) + 1) % k.length]); g.repaint(); st.panel(); } },
+          ...this.skyButtons(),
           { label: `🎥  View: ${st.view === 'cockpit' ? '1st person' : '3rd person'}`, onClick: () => st.toggleView() },
           { label: `🤝  AI wingman: ${this.wing ? 'on' : 'off'}`, on: !!this.wing, onClick: () => { this.setWingman(!this.wing); st.panel(); } },
           ...(g.ac.smoke ? [{ label: `💨  Smoke: ${g.smokeOn ? 'on' : 'off'}`, on: g.smokeOn, onClick: () => { g.smokeOn = !g.smokeOn; st.panel(); } }] : []),
@@ -146,19 +153,61 @@ export class SkyModes {
         ],
       }),
       online: () => this.onlinePage(back),
+      full: () => {
+        const R = routeFor(st.region, TOURS);
+        return {
+          tag: `Full flights · ${r.name}`, title: 'Full flights',
+          html: `<p>A complete flight: line up on runway 09, take off from a standstill, climb, cruise <b>${esc(R.name)}</b> (${R.pts.length} waypoints), then descend, fly the approach and land. The tower talks you through each phase.</p><p class="src">${esc(g.ac.name)} · ${esc(TIMES[st.time]?.name)} · ${esc(WEATHER[st.weather]?.name)}${p.bests['sim:full-' + st.region] ? ` · best ${p.bests['sim:full-' + st.region]} pts` : ''}</p>`,
+          buttons: [
+            { label: `🛫  Start: ${R.name}`, primary: true, onClick: () => this.startFull() },
+            ...this.skyButtons(),
+            { label: `✈  ${g.ac.name} ▸`, onClick: () => this.nextAircraft() },
+            back,
+          ],
+        };
+      },
     };
     const content = (pages[this.page] || pages.home)();
     ui.setPanel(content);
     return true;
   }
   go(page) { this.page = page; this.st.panel(); }
+  /** World, time-of-day and weather pickers, shared by several pages. */
+  skyButtons() {
+    const st = this.st, cyc = (o, cur) => { const k = Object.keys(o); return k[(k.indexOf(cur) + 1) % k.length]; };
+    return [
+      { label: `🌍  World: ${REG(st).name} ▸`, onClick: () => { const k = Object.keys(REGIONS(st)); st.setRegion(k[(k.indexOf(st.region) + 1) % k.length]); } },
+      { label: `🕒  ${TIMES[st.time]?.name || 'Time'} ▸`, onClick: async () => { await st.setSky(cyc(TIMES, st.time)); st.panel(); } },
+      { label: `🌦  ${WEATHER[st.weather]?.name || 'Weather'} ▸`, onClick: async () => { await st.setSky(null, cyc(WEATHER, st.weather)); st.panel(); } },
+    ];
+  }
+  nextAircraft() { const st = this.st, g = this.g, k = Object.keys(AIRCRAFT); g.setAircraft(k[(k.indexOf(st.aircraft) + 1) % k.length]); if (!this.full.active) st.resetFlight(false); this.net?.send({ t: 'ac', ac: st.aircraft }); st.panel(); }
+  startFull() {
+    const st = this.st;
+    this.g.stop(); this.endSim(); this.endTour(); this.free = false; this.full.result = null;
+    st.mission = 4; st.resetFlight(false);
+    this.full.start(routeFor(st.region, TOURS));
+    st.startAudio?.();
+    st.panel();
+  }
+  onFullFlightDone(score) {
+    const r = recordResult({ key: 'sim:full-' + this.st.region, value: score, mode: 'sim', score: Math.min(100, score / 10) });
+    if (r.best) this.lab.ui.toast('Personal best for this world!', 'good');
+    syncBoard();
+  }
+  async startTable() {
+    const lab = this.lab;
+    try { await lab.startXR('immersive-ar'); } catch (e) { lab.ui.toast('Could not start mixed reality: ' + e.message, 'bad'); }
+  }
 
   /** While flying: a short panel (pause, restart, view, share, menu). */
   flyingPanel() {
     const st = this.st, g = this.g, ui = this.lab.ui;
     const sim = this.sim, tour = this.tour;
-    const title = g.done ? (g.result || 'Finished') : sim ? sim.title : tour ? TOURS[tour.id].name : g.mode ? (g.campaign != null ? CAMPAIGN[g.campaign].title : g.mode === 'race' ? COURSES[g.course].name : g.mode === 'stars' ? 'Star hunt' : 'Landing challenge') : this.lesson ? st.constructor.MISSIONS[st.mission].title : 'Free flight';
-    const brief = sim ? sim.brief : tour ? (this.tourCaption || 'Follow the gold arrow to the first landmark.') : this.net?.race && g.mode === 'race' ? 'Online race: fly through every ring in order. Everyone starts together.' : g.mode ? '' : this.lesson ? st.constructor.MISSIONS[st.mission].brief : 'Fly anywhere. No rings, no clock. The world is yours.';
+    const full = this.full;
+    const title = full.result ? (full.score ? 'Full flight complete' : 'Full flight ended') : full.active ? `Full flight · ${full.phaseName}` : g.done ? (g.result || 'Finished') : sim ? sim.title : tour ? TOURS[tour.id].name : g.mode ? (g.campaign != null ? CAMPAIGN[g.campaign].title : g.mode === 'race' ? COURSES[g.course].name : g.mode === 'stars' ? 'Star hunt' : 'Landing challenge') : this.lesson ? st.constructor.MISSIONS[st.mission].title : 'Free flight';
+    const fullBrief = full.result || (full.active ? (full.lastCall || '') + ` Route: ${full.route.name}. Cruise at ${full.alt.toLocaleString()} ft.` : '');
+    const brief = full.active || full.result ? fullBrief : sim ? sim.brief : tour ? (this.tourCaption || 'Follow the gold arrow to the first landmark.') : this.net?.race && g.mode === 'race' ? 'Online race: fly through every ring in order. Everyone starts together.' : g.mode ? '' : this.lesson ? st.constructor.MISSIONS[st.mission].brief : 'Fly anywhere. No rings, no clock. The world is yours.';
     const roster = this.net?.connected ? this.rosterHtml() : '';
     const results = this.results ? this.resultsHtml() : '';
     ui.setPanel({
@@ -167,7 +216,8 @@ export class SkyModes {
       html: `${brief ? `<p>${esc(brief)}</p>` : ''}${results}${roster}${g.mode && !sim ? `<p class="src"><b>Your best:</b> ${g.bestLine()}</p>` : ''}`,
       vrText: (g.done ? g.result + '. ' : '') + (brief || '') + ' Left stick banks and pitches, right stick sets power, A pauses.',
       buttons: [
-        g.done ? { label: '↻  Again', primary: true, onClick: () => this.again() } : { label: st.running ? '⏸  Pause' : '▶  Fly', primary: true, onClick: () => st.toggleRun() },
+        (g.done || full.result) ? { label: '↻  Again', primary: true, onClick: () => this.again() } : { label: st.running ? '⏸  Pause' : '▶  Fly', primary: true, onClick: () => st.toggleRun() },
+        ...(full.active && full.phase === 3 ? [{ label: `⏩  Time ${st.timeScale}×`, onClick: () => { st.timeScale = st.timeScale >= 4 ? 1 : st.timeScale * 2; st.panel(); } }] : []),
         ...(g.campaign != null && g.done && (campaignStars()[g.campaign] || 0) > 0 && CAMPAIGN[g.campaign + 1] ? [{ label: `Next: ${CAMPAIGN[g.campaign + 1].title} ▸`, primary: true, onClick: () => g.startCampaign(g.campaign + 1) }] : []),
         { label: `🎥  ${st.view === 'cockpit' ? '3rd person' : '1st person'}`, onClick: () => st.toggleView() },
         { label: '📸  Share', onClick: () => this.go2share() },
@@ -184,12 +234,14 @@ export class SkyModes {
     const st = this.st, g = this.g;
     const keepOnline = this.net?.connected;
     g.stop(); this.free = false; this.lesson = false; this.endSim(); this.endTour(); this.results = null;
+    this.full.stop(); this.full.result = null; st.state.onGround = false; st.pointArrowOff = true; g.pointArrow(null);
     st.running = false; st.mission = 4; st.resetFlight(false);
     this.page = keepOnline ? 'online' : 'home';
     st.panel();
   }
   again() {
     const g = this.g;
+    if (this.full.result) return this.startFull();
     if (this.sim) return this.startSim(this.sim.id);
     if (this.net?.race && g.mode === 'race') { this.results = null; return this.go('online'); }
     this.results = null;
@@ -449,6 +501,7 @@ export class SkyModes {
     this.net?.tick(dt, st.state, cam);
     if (this.wing) this.wing.update(dt, st.state, cam, Math.max(14, (this.g.ac.chase || 14) * 1.2));
     if (this.race) this.updateRace();
+    this.full.update(dt);
     if (this.tour) this.updateTour();
     this.updateFormation(dt);
     // sims: score once when the challenge underneath finishes

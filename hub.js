@@ -165,7 +165,8 @@
 
   // ---------------------------------------------------------------- WELCOME (home) · store-page layout
   const MODES = [
-    ['free', '✈', 'Free flight', 'No rings, no clock. Pick a plane and a world and just fly.', 'key-alpine'],
+    ['full', '🛫', 'Full flights', 'Take off, cruise past landmarks, land. Pick the time of day and the weather.', 'key-alpine'],
+    ['free', '✈', 'Free flight', 'No rings, no clock. Pick a plane and a world and just fly.', 'key-himalaya'],
     ['online', '🏁', 'Race online', 'Live ring races against other pilots. Quick match or a private room.', 'key-canyon'],
     ['online', '🤝', 'Fly together', 'Bring friends with a room code. Formation flying, shared tours, an AI wingman.', 'key-bay'],
     ['sims', '🎓', 'Flight sims', 'Engine failure, crosswind, night and low-visibility landings, mountain turbulence.', 'key-arctic'],
@@ -185,7 +186,7 @@
   <div class="sp-shade"></div>
   <div class="sp-grain" aria-hidden="true"></div>
   <div class="hx-copy">
-    <span class="sp-kicker"><b>NEW</b> Online races · flight sims · scenic tours</span>
+    <span class="sp-kicker"><b>NEW</b> Full flights · weather &amp; time of day · mixed reality Sky Table</span>
     <h1>First Flight</h1>
     <p class="sp-tag">Fly 19 aircraft over 13 worlds. Race your friends, hold formation, or bring a jumbo down at Golden Bay. Free in your browser and in VR.</p>
     <div class="sp-cta"><button class="btn sp-play big" onclick="ffFly()">▶ Play free</button><button class="btn sp-ghost big" onclick="ffOnline()">🌐 Fly with friends</button></div>

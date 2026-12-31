@@ -76,6 +76,7 @@ export function polishAircraft(root, { coat = 0.85 } = {}) {
       } else if (m.roughness < 0.85) {
         // paint: a hard glossy top coat over the base colour, with a little sheen at grazing angles
         Object.assign(p, { clearcoat: coat, clearcoatRoughness: 0.07, roughness: Math.min(m.roughness, 0.5), envMapIntensity: 1.15, specularIntensity: 0.6 });
+        p.userData.paint = true; // repaintable (worlds.js liveries)
       } else return m; // rubber, fabric and matte parts stay as they are
       swap.set(m, p);
       return p;
