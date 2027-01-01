@@ -97,6 +97,9 @@ export class FlightStation {
     this.terrainUniforms = {
       tGrass: { value: lab.tex('ground_grass.jpg', { srgb: true, base: HD }) },
       tRock: { value: lab.tex('ground_rock.jpg', { srgb: true, base: HD }) },
+      // Poly Haven CC0 aerial sand and snow, stored as neutral detail (mean 0.5) that the world tints colour
+      tSand: { value: lab.tex('ground_sand.jpg', { base: HD }) },
+      tSnow: { value: lab.tex('ground_snow.jpg', { base: HD }) },
       grassTint: { value: new THREE.Color() }, rockTint: { value: new THREE.Color() }, sandTint: { value: new THREE.Color() }, beachLift: { value: 0 },
       snowLine: { value: 1600 }, waterLevel: { value: -18 }, dryness: { value: 0 }, fieldAmount: { value: 0.9 },
     };
@@ -107,7 +110,7 @@ export class FlightStation {
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNor = normalize(mat3(modelMatrix) * objectNormal);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWPos; varying vec3 vWNor;
-uniform sampler2D tGrass; uniform sampler2D tRock; uniform vec3 grassTint; uniform vec3 rockTint; uniform vec3 sandTint; uniform float beachLift; uniform float snowLine; uniform float waterLevel; uniform float dryness; uniform float fieldAmount;
+uniform sampler2D tGrass; uniform sampler2D tRock; uniform sampler2D tSand; uniform sampler2D tSnow; uniform vec3 grassTint; uniform vec3 rockTint; uniform vec3 sandTint; uniform float beachLift; uniform float snowLine; uniform float waterLevel; uniform float dryness; uniform float fieldAmount;
 float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }`)
         .replace('#include <map_fragment>', `
   vec2 wp = vWPos.xz;
@@ -134,7 +137,8 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   float valleyFloor = (1.0 - smoothstep(60.0, 260.0, vWPos.y - waterLevel)) * (1.0 - smoothstep(0.04, 0.12, slope));
   grassC *= mix(vec3(1.0), field, valleyFloor * fieldAmount);
   float lum = dot(grassC, vec3(0.3, 0.55, 0.15));
-  grassC = mix(grassC, sandTint * (0.55 + lum * 1.2), dryness);
+  vec3 sandD = mix(texture2D(tSand, wp / 48.0).rgb, texture2D(tSand, wp / 390.0 + 0.2).rgb, 0.45) * 2.0;
+  grassC = mix(grassC, sandTint * sandD * (0.7 + lum * 0.7), dryness);
 #ifdef TERRAIN_HQ
   // tri-planar rock: no stretching on cliffs; two scales plus sedimentary banding
   vec3 an = pow(abs(vWNor), vec3(4.0)); an /= (an.x + an.y + an.z);
@@ -164,10 +168,11 @@ float fHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); 
   col *= 0.72 + 0.28 * clamp(vWNor.y, 0.0, 1.0);          // slopes facing away fall into shade
   float sNoise = texture2D(tRock, wp / 900.0).r * 0.6 + texture2D(tRock, wp / 140.0).g * 0.4;
   float sn = smoothstep(snowLine - 260.0, snowLine + 60.0, vWPos.y + (sNoise - 0.5) * 520.0) * (1.0 - smoothstep(0.42, 0.78, slope + (sNoise - 0.5) * 0.25));
-  col = mix(col, vec3(0.8, 0.83, 0.88) * (0.82 + texture2D(tRock, wp / 50.0).r * 0.3), sn);
+  vec3 snowD = mix(texture2D(tSnow, wp / 64.0).rgb, texture2D(tSnow, wp / 430.0 + 0.3).rgb, 0.5) * 2.0;
+  col = mix(col, vec3(0.83, 0.88, 0.97) * snowD, sn);
   float bn = (texture2D(tRock, wp / 160.0).r - 0.5) * 7.0;
   float beach = 1.0 - smoothstep(waterLevel + 1.0 + bn + beachLift, waterLevel + 4.5 + bn + beachLift, vWPos.y);
-  col = mix(col, sandTint, beach * step(-9000.0, waterLevel));
+  col = mix(col, sandTint * sandD, beach * step(-9000.0, waterLevel));
   // Broad cool shade breaks up tiling. Dark wet sand follows the irregular shore.
   float shade = smoothstep(0.14, 0.5, sNoise);
   col *= mix(vec3(0.74, 0.81, 0.89), vec3(1.08, 1.06, 1.03), shade);
